@@ -116,7 +116,7 @@ aws-sdk-lambda = { version = "1.117.0", default-features = false, features = [
 tl = "0.7.8"
 
 # Base64 encoding and decoding
-base64 = "0.22.1"
+base64 = "0.23.1"
 
 # Iterator utilities
 itertools = "0.14.0"

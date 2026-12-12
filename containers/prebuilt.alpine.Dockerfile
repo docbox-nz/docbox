@@ -1,4 +1,4 @@
-FROM alpine:3.23
+FROM alpine:3.25
 
 # Github release version
 ARG GITHUB_RELEASE_VERSION
