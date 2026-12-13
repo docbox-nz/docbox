@@ -161,6 +161,7 @@ pub fn process_email(
     let mut additional_files: Vec<AdditionalProcessingFile> = Vec::new();
 
     let text_body = message
+        .root()
         .text_body()
         .find(|part| part.in_text_body())
         .and_then(|body| body.text())
@@ -168,6 +169,7 @@ pub fn process_email(
 
     // Get the HTML body
     let mut html_body = message
+        .root()
         .html_body()
         .find(|part| part.in_html_body())
         .and_then(|body| body.html_utf8())
@@ -194,6 +196,7 @@ pub fn process_email(
     };
 
     let attachment_parts = message
+        .root()
         .parts()
         .filter(|part| part.is_attachment() || part.is_inline());
 
@@ -220,13 +223,11 @@ pub fn process_email(
                 continue;
             }
         };
-        eprintln!("{raw_mime}");
 
         let mime: Mime = match raw_mime.parse() {
             Ok(value) => value,
             Err(error) => {
                 tracing::error!(?error, ?raw_mime, "invalid email attachment file mime type");
-                eprintln!("bad mime");
                 continue;
             }
         };

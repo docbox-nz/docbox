@@ -285,7 +285,6 @@ async fn test_search() {
         .unwrap();
 
     assert_eq!(results.total_hits, 1);
-    // dbg!(&results);
 }
 
 #[tokio::test]
