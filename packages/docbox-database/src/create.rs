@@ -2,15 +2,24 @@
 //!
 //! Tenant creation and database setup logic
 
-use crate::{DbPool, DbResult};
+use crate::{
+    DbPool, DbResult,
+    utils::{db_escape_pg_ident, db_escape_pg_password},
+};
+use sqlx::AssertSqlSafe;
 
 /// Creates a new database.
 ///
 /// Running this requires using an account with a higher level of access
 /// than the standard db user
 pub async fn create_database(db: &DbPool, db_name: &str) -> DbResult<()> {
+    let db_name = db_escape_pg_ident(db_name)?;
     let sql = format!(r#"CREATE DATABASE "{db_name}";"#);
-    sqlx::raw_sql(&sql).execute(db).await?;
+
+    // Safety: db_name is escaped before it's used
+    let sql = AssertSqlSafe(sql);
+
+    sqlx::raw_sql(sql).execute(db).await?;
 
     Ok(())
 }
@@ -54,8 +63,12 @@ pub async fn check_database_role_exists(db: &DbPool, role_name: &str) -> DbResul
 /// Running this requires using an account with a higher level of access
 /// than the standard db user
 pub async fn delete_database(db: &DbPool, db_name: &str) -> DbResult<()> {
+    let db_name = db_escape_pg_ident(db_name)?;
     let sql = format!(r#"DROP DATABASE "{db_name}";"#);
-    sqlx::raw_sql(&sql).execute(db).await?;
+
+    // Safety: db_name is escaped and validated before it's used
+    let sql = AssertSqlSafe(sql);
+    sqlx::raw_sql(sql).execute(db).await?;
 
     Ok(())
 }
@@ -75,33 +88,59 @@ pub async fn create_restricted_role(
     role_name: &str,
     password: &str,
 ) -> DbResult<()> {
+    let db_name = db_escape_pg_ident(db_name)?;
+    let role_name = db_escape_pg_ident(role_name)?;
+    let password = db_escape_pg_password(password)?;
+
     let sql = format!(
         r#"
 -- Create database user/role per tenant for docbox api to use
-CREATE ROLE {role_name}
+CREATE ROLE "{role_name}"
 LOGIN
 PASSWORD '{password}';
+    "#
+    );
 
+    // Safety: password, role_name, and db_name are escaped and validated before they are provided
+    let sql = AssertSqlSafe(sql);
+    sqlx::raw_sql(sql).execute(db).await?;
+
+    apply_restricted_role_privileges(db, &db_name, &role_name).await?;
+    Ok(())
+}
+
+/// Applies the restrictions and grants required to give the db_name to role_name
+async fn apply_restricted_role_privileges(
+    db: &DbPool,
+    db_name: &str,
+    role_name: &str,
+) -> DbResult<()> {
+    let db_name = db_escape_pg_ident(db_name)?;
+    let role_name = db_escape_pg_ident(role_name)?;
+
+    let sql = format!(
+        r#"
 -- prevent other pg users with 'public' role from being able to access this database (should have already been done when db was created, but just in case)
 REVOKE ALL ON DATABASE "{db_name}" FROM PUBLIC;
 
 --grant all privileges on our schema to our api user;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO {role_name};
-GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO {role_name};
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO {role_name};
+GRANT ALL ON ALL TABLES IN SCHEMA public TO "{role_name}";
+GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO "{role_name}";
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO "{role_name}";
 
 -- ensure our api user can access any new objects created in future
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO {role_name};
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO {role_name};
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO {role_name};
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "{role_name}";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO "{role_name}";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "{role_name}";
 
 -- ensure our api user can connect to the db
-GRANT CONNECT ON DATABASE "{db_name}" TO {role_name};
+GRANT CONNECT ON DATABASE "{db_name}" TO "{role_name}";
     "#
     );
 
-    sqlx::raw_sql(&sql).execute(db).await?;
-
+    // Safety: role_name, and db_name are escaped and validated before they are provided
+    let sql = AssertSqlSafe(sql);
+    sqlx::raw_sql(sql).execute(db).await?;
     Ok(())
 }
 
@@ -121,34 +160,25 @@ pub async fn create_restricted_role_aws_iam(
     db_name: &str,
     role_name: &str,
 ) -> DbResult<()> {
+    let db_name = db_escape_pg_ident(db_name)?;
+    let role_name = db_escape_pg_ident(role_name)?;
+
     let sql = format!(
         r#"
 -- Create database user/role per tenant for docbox api to use
-CREATE ROLE {role_name}
+CREATE ROLE "{role_name}"
 LOGIN;
 
 -- Allow IAM authentication
-GRANT rds_iam TO {role_name};
-
--- prevent other pg users with 'public' role from being able to access this database (should have already been done when db was created, but just in case)
-REVOKE ALL ON DATABASE "{db_name}" FROM PUBLIC;
-
---grant all privileges on our schema to our api user;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO {role_name};
-GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO {role_name};
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO {role_name};
-
--- ensure our api user can access any new objects created in future
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO {role_name};
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO {role_name};
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO {role_name};
-
--- ensure our api user can connect to the db
-GRANT CONNECT ON DATABASE "{db_name}" TO {role_name};
+GRANT rds_iam TO "{role_name}";
     "#
     );
 
-    sqlx::raw_sql(&sql).execute(db).await?;
+    // Safety: role_name is escaped and validated before they are provided
+    let sql = AssertSqlSafe(sql);
+    sqlx::raw_sql(sql).execute(db).await?;
+
+    apply_restricted_role_privileges(db, &db_name, &role_name).await?;
 
     Ok(())
 }
@@ -159,17 +189,21 @@ GRANT CONNECT ON DATABASE "{db_name}" TO {role_name};
 /// `db` - Should be the root database
 /// `role_name` - Name of the user role to update
 pub async fn make_role_iam_only(db: &DbPool, role_name: &str) -> DbResult<()> {
+    let role_name = db_escape_pg_ident(role_name)?;
+
     let sql = format!(
         r#"
 -- Grant IAM access to the role
-GRANT rds_iam TO {role_name};
+GRANT rds_iam TO "{role_name}";
 
 -- Remove the password from the role
-ALTER ROLE {role_name} WITH PASSWORD NULL;
+ALTER ROLE "{role_name}" WITH PASSWORD NULL;
     "#
     );
 
-    sqlx::raw_sql(&sql).execute(db).await?;
+    // Safety: role_name is escaped and validated before being provided
+    let sql = AssertSqlSafe(sql);
+    sqlx::raw_sql(sql).execute(db).await?;
 
     Ok(())
 }
@@ -179,8 +213,12 @@ ALTER ROLE {role_name} WITH PASSWORD NULL;
 /// Running this requires using an account with a higher level of access
 /// than the standard db user
 pub async fn delete_role(db: &DbPool, role_name: &str) -> DbResult<()> {
+    let role_name = db_escape_pg_ident(role_name)?;
     let sql = format!(r#"DROP ROLE IF EXISTS "{role_name}";"#);
-    sqlx::raw_sql(&sql).execute(db).await?;
+
+    // Safety: role_name is escaped and validated before being provided
+    let sql = AssertSqlSafe(sql);
+    sqlx::raw_sql(sql).execute(db).await?;
 
     Ok(())
 }
