@@ -30,7 +30,7 @@ office-convert-lambda-client = "0.1.0"
 image = "0.25.9"
 
 # Email parsing
-mail-parser = "0.11.1"
+mail-parser = "1.0.4"
 
 # HTML parser for email HTML to text
 tl.workspace = true
