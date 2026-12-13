@@ -27,7 +27,7 @@ pub async fn test_rustfs_container() -> ContainerAsync<RustFS> {
 /// Create an AWS sdk config for use in tests
 fn test_sdk_config() -> SdkConfig {
     SdkConfig::builder()
-        .behavior_version(BehaviorVersion::v2026_01_12())
+        .behavior_version(BehaviorVersion::v2026_12_14())
         .region(Region::from_static("us-east-1"))
         .build()
 }

@@ -11,11 +11,7 @@ const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 ///
 /// Matches any `text/*` type
 pub fn is_text_file(mime: &Mime) -> bool {
-    if mime.type_() == mime::TEXT {
-        return true;
-    }
-
-    false
+    mime.type_() == mime::TEXT
 }
 
 /// Checks if the provided mime should be processed as text

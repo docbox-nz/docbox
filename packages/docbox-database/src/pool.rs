@@ -489,13 +489,13 @@ impl DatabasePoolCache {
             tenant.db_iam_user_name.as_ref(),
         ) {
             (Some(db_secret_name), _) => {
-                format!("secret-{}-{}", &tenant.db_name, db_secret_name)
+                format!("secret-{}-{}", tenant.db_name, db_secret_name)
             }
             (_, Some(db_iam_user_name)) => {
-                format!("user-{}-{}", &tenant.db_name, db_iam_user_name)
+                format!("user-{}-{}", tenant.db_name, db_iam_user_name)
             }
 
-            _ => format!("db-{}", &tenant.db_name),
+            _ => format!("db-{}", tenant.db_name),
         }
     }
 
