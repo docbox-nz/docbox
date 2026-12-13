@@ -57,7 +57,7 @@ sentry = { version = "=0.47.0", default-features = false, features = [
 sentry-tracing = "=0.47.0"
 
 # Cloudwatch logging
-aws-sdk-cloudwatchlogs = { version = "1.118.0", default-features = false, features = [
+aws-sdk-cloudwatchlogs = { version = "1.169.0", default-features = false, features = [
   "default-https-client",
   "rt-tokio",
 ] }

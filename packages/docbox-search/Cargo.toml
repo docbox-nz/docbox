@@ -41,7 +41,7 @@ itertools.workspace = true
 
 # Opensearch client for Opensearch backend
 [dependencies.opensearch]
-version = "2.3.0"
+version = "2.4.0"
 default-features = false
 features = ["rustls-tls", "aws-auth"]
 
