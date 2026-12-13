@@ -18,7 +18,6 @@ use docbox_search::{
 };
 use itertools::Itertools;
 use testcontainers::{ContainerAsync, GenericImage};
-use testcontainers_modules::postgres::Postgres;
 use tokio::time::Instant;
 use uuid::{Uuid, uuid};
 
@@ -128,10 +127,10 @@ struct TestTenant {
     tenant: Tenant,
     //
     root_db: DbPool,
-    root_db_container: ContainerAsync<Postgres>,
+    root_db_container: ContainerAsync<GenericImage>,
     //
     tenant_db: DbPool,
-    tenant_db_container: ContainerAsync<Postgres>,
+    tenant_db_container: ContainerAsync<GenericImage>,
 }
 
 async fn create_test_tenant() -> TestTenant {

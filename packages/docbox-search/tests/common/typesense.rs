@@ -5,11 +5,10 @@ use docbox_search::{
 };
 use docbox_secrets::{SecretManager, memory::MemorySecretManager};
 use testcontainers::{
-    GenericImage, ImageExt,
+    ContainerAsync, GenericImage, ImageExt,
     core::{IntoContainerPort, WaitFor, wait::HttpWaitStrategy},
+    runners::AsyncRunner,
 };
-use testcontainers_modules::testcontainers::ContainerAsync;
-use testcontainers_modules::testcontainers::runners::AsyncRunner;
 
 pub const TEST_API_KEY: &str = "typesensedev";
 

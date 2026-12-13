@@ -68,8 +68,7 @@ aws-sdk-lambda.workspace = true
 aws-config.workspace = true
 
 [dev-dependencies]
-testcontainers = { workspace = true, features = ["http_wait"] }
-testcontainers-modules = { workspace = true, features = ["postgres", "rustfs"] }
+testcontainers.workspace = true
 tokio = { workspace = true, features = ["full"] }
 docbox-search.workspace = true
 mime_guess.workspace = true

@@ -24,11 +24,11 @@ axum = { version = "0.8.8", features = ["multipart"] }
 tower = { version = "0.5.3" }
 
 # Typed multipart extraction
-axum_typed_multipart = "0.16.5"
+axum_typed_multipart = "0.16.8"
 
 # Validation & Axum validation integration
 garde.workspace = true
-axum-valid = { version = "0.24.0", default-features = false, features = [
+axum-valid = { version = "0.25.0", default-features = false, features = [
   "garde",
   "basic",
   "typed_multipart",

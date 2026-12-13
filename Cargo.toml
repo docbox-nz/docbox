@@ -89,10 +89,10 @@ url = "2.5.8"
 reqwest = { version = "0.13.1", features = ["query"] }
 
 # Validation
-garde = { version = "0.22.1", features = ["derive", "full"] }
+garde = { version = "0.23.0", features = ["derive", "full"] }
 
 # OpenAPI spec generation
-utoipa = { version = "5.4.0", features = ["url", "uuid", "chrono", "axum_extras"] }
+utoipa = { version = "6.0.0", features = ["url", "uuid", "chrono", "axum_extras"] }
 
 # AWS configuration
 aws-config = { version = "1.14.0", default-features = false, features = [
@@ -116,11 +116,10 @@ tl = "0.7.8"
 base64 = "0.23.1"
 
 # Iterator utilities
-itertools = "0.14.0"
+itertools = "0.15.0"
 
 # Test containers for integration tests
-testcontainers = "0.27.2"
-testcontainers-modules = "0.15.0"
+testcontainers = { version = "0.29.2", features = ["http_wait"] }
 
 # Fake data generation
 fake = { version = "5.1.0" }
