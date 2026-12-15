@@ -2150,7 +2150,12 @@ version = "0.14.0"
 dependencies = [
  "aws-config",
  "docbox-core",
+ "docbox-database-test-supports",
  "docbox-management-interface",
+ "docbox-processing-test-supports",
+ "docbox-search-test-supports",
+ "docbox-secrets-test-supports",
+ "docbox-storage-test-supports",
  "futures",
  "rand 0.10.5",
  "reqwest",

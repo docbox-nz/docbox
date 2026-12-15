@@ -8,7 +8,7 @@ use testcontainers::{
     runners::AsyncRunner,
 };
 
-pub const TEST_DB_NAME: &str = "docbox_test";
+pub const TEST_DB_NAME: &str = "docbox";
 const TEST_DB_USER: &str = "docbox";
 const TEST_DB_PASSWORD: &str = "docbox";
 

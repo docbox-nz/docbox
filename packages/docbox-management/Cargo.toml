@@ -36,3 +36,11 @@ tokio.workspace = true
 futures.workspace = true
 
 docbox-management-interface.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+docbox-secrets-test-supports.workspace = true
+docbox-storage-test-supports.workspace = true
+docbox-database-test-supports.workspace = true
+docbox-search-test-supports.workspace = true
+docbox-processing-test-supports.workspace = true
