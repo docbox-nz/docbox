@@ -266,7 +266,7 @@ impl SearchIndex for TypesenseIndex {
             r#"document_box:="{}"&&item_id:="{}"&&entry_type:="Page""#,
             escape_typesense_value(scope),
             // UUID does not need to be escaped
-            &file_id
+            file_id
         );
 
         let query_json = json!({

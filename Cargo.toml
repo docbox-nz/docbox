@@ -21,10 +21,10 @@ license = "MIT"
 
 [workspace.dependencies]
 # Core business logic
-docbox-core = { version = "0.15.0", path = "packages/docbox-core" }
+docbox-core = { version = "0.16.0", path = "packages/docbox-core" }
 
 # Database access
-docbox-database = { version = "0.12.0", path = "packages/docbox-database" }
+docbox-database = { version = "0.13.0", path = "packages/docbox-database" }
 
 # File processing
 docbox-processing = { version = "0.9.0", path = "packages/docbox-processing" }
@@ -42,7 +42,7 @@ docbox-storage = { version = "0.8.0", path = "packages/docbox-storage" }
 docbox-web-scraper = { version = "0.6.1", path = "packages/docbox-web-scraper" }
 
 # Web scraping
-docbox-http = { version = "0.9.2", path = "packages/docbox-http" }
+docbox-http = { version = "0.10.0", path = "packages/docbox-http" }
 
 # Management interface
 docbox-management-interface = { version = "0.1.0", path = "packages/docbox-management-interface" }
@@ -88,17 +88,14 @@ url = "2.5.8"
 # HTTP client
 reqwest = { version = "0.13.1", features = ["query"] }
 
-# HTTP primitives
-http = "1.4.0"
-
 # Validation
-garde = { version = "0.22.1", features = ["derive", "full"] }
+garde = { version = "0.23.0", features = ["derive", "full"] }
 
 # OpenAPI spec generation
-utoipa = { version = "5.4.0", features = ["url", "uuid", "chrono", "axum_extras"] }
+utoipa = { version = "6.0.0", features = ["url", "uuid", "chrono", "axum_extras"] }
 
 # AWS configuration
-aws-config = { version = "1.8.14", default-features = false, features = [
+aws-config = { version = "1.14.0", default-features = false, features = [
   "behavior-version-latest",
   "credentials-process",
   "default-https-client",
@@ -107,7 +104,7 @@ aws-config = { version = "1.8.14", default-features = false, features = [
 ] }
 
 # AWS Lambda SDK
-aws-sdk-lambda = { version = "1.117.0", default-features = false, features = [
+aws-sdk-lambda = { version = "1.165.0", default-features = false, features = [
   "default-https-client",
   "rt-tokio",
 ] }
@@ -116,31 +113,13 @@ aws-sdk-lambda = { version = "1.117.0", default-features = false, features = [
 tl = "0.7.8"
 
 # Base64 encoding and decoding
-base64 = "0.22.1"
+base64 = "0.23.1"
 
 # Iterator utilities
-itertools = "0.14.0"
+itertools = "0.15.0"
 
 # Test containers for integration tests
-testcontainers = "0.27.2"
-testcontainers-modules = "0.15.0"
+testcontainers = { version = "0.29.2", features = ["http_wait"] }
 
 # Fake data generation
 fake = { version = "5.1.0" }
-
-# aws-sdk-sso, aws-sdk-ssooidc, aws-sdks-sts are specified here to disable their default features
-# to disable the legacy https client
-aws-sdk-sso = { version = "1.98.0", default-features = false, features = [
-  "default-https-client",
-  "rt-tokio",
-] }
-aws-sdk-ssooidc = { version = "1.100.0", default-features = false, features = [
-  "default-https-client",
-  "rt-tokio",
-] }
-
-aws-sdk-sts = { version = "1.103.0", default-features = false, features = [
-  "default-https-client",
-  "rt-tokio",
-  "sigv4a",
-] }

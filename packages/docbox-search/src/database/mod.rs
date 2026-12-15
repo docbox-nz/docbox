@@ -30,7 +30,7 @@ use docbox_database::{
         },
         tenant::Tenant,
     },
-    sqlx,
+    sqlx::{self, AssertSqlSafe},
 };
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
@@ -274,7 +274,11 @@ impl SearchIndex for DatabaseSearchIndex {
                 r#"INSERT INTO "docbox_files_pages" ("file_id", "page", "content") VALUES {values}"#
             );
 
-            let mut query = sqlx::query(&query)
+            // Safety: the formatted string contains only generated placeholder values based on indexes
+            // and no user data thus SQL injection cannot be performed
+            let query = AssertSqlSafe(query);
+
+            let mut query = sqlx::query(query)
                 // Shared amongst all values
                 .bind(item.item_id);
 

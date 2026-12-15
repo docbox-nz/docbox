@@ -4,7 +4,7 @@ use bytes::Bytes;
 use docbox_database::models::generated_file::GeneratedFileType;
 use docbox_search::models::DocumentPage;
 use mail_parser::{
-    Address, MessageParser, MimeHeaders, decoders::html::html_to_text as mail_html_to_text,
+    Address, AddressList, Mailbox, MessageParser, decoders::html::html_to_text as mail_html_to_text,
 };
 use mime::Mime;
 use serde::{Deserialize, Serialize};
@@ -73,30 +73,35 @@ pub struct EmailEntity {
     pub address: Option<String>,
 }
 
+impl From<Mailbox<'_>> for EmailEntity {
+    fn from(value: Mailbox<'_>) -> Self {
+        EmailEntity {
+            address: value.address().map(|value| value.to_string()),
+            name: value.name().map(|value| value.to_string()),
+        }
+    }
+}
+
 /// Turns a [Address] into a collection of email entities
-fn map_email_address(address: Option<&Address<'_>>) -> Vec<EmailEntity> {
+fn map_email_address(address: Option<AddressList<'_>>) -> Vec<EmailEntity> {
+    let mut entities = Vec::new();
     let address = match address {
         Some(value) => value,
-        None => return Vec::new(),
+        None => return entities,
     };
 
-    match address {
-        Address::List(addresses) => addresses
-            .iter()
-            .map(|value| EmailEntity {
-                address: value.address().map(|value| value.to_string()),
-                name: value.name().map(|value| value.to_string()),
-            })
-            .collect(),
-        Address::Group(groups) => groups
-            .iter()
-            .flat_map(|group| group.addresses.iter())
-            .map(|value| EmailEntity {
-                address: value.address().map(|value| value.to_string()),
-                name: value.name().map(|value| value.to_string()),
-            })
-            .collect(),
+    for address in address.iter() {
+        match address {
+            Address::Mailbox(value) => {
+                entities.push(EmailEntity::from(value));
+            }
+            Address::Group(group) => {
+                entities.extend(group.mailboxes().map(EmailEntity::from));
+            }
+        }
     }
+
+    entities
 }
 
 pub fn process_email(
@@ -144,10 +149,11 @@ pub fn process_email(
     let message_id = message.message_id().map(|value| value.to_string());
 
     let headers: Vec<_> = message
-        .headers_raw()
-        .map(|(name, value)| EmailHeader {
-            name: name.to_string(),
-            value: value.to_string(),
+        .headers()
+        .iter()
+        .map(|header| EmailHeader {
+            name: header.raw_name().to_string(),
+            value: String::from_utf8_lossy(header.raw_value()).to_string(),
         })
         .collect();
 
@@ -155,17 +161,19 @@ pub fn process_email(
     let mut additional_files: Vec<AdditionalProcessingFile> = Vec::new();
 
     let text_body = message
-        .text_bodies()
-        .next()
-        .and_then(|body| body.text_contents());
+        .root()
+        .text_body()
+        .find(|part| part.in_text_body())
+        .and_then(|body| body.text())
+        .map(|body| body.to_string());
 
     // Get the HTML body
     let mut html_body = message
-        .html_bodies()
-        .next()
-        .filter(|body| body.is_text_html())
-        .and_then(|body| body.text_contents())
-        .map(|value| value.to_string());
+        .root()
+        .html_body()
+        .find(|part| part.in_html_body())
+        .and_then(|body| body.html_utf8())
+        .map(|body| body.to_string());
 
     let text_content = match (text_body.as_ref(), html_body.as_ref()) {
         // Clean the text content removing any HTML
@@ -187,7 +195,12 @@ pub fn process_email(
         _ => None,
     };
 
-    for attachment in message.attachments() {
+    let attachment_parts = message
+        .root()
+        .parts()
+        .filter(|part| part.is_attachment() || part.is_inline());
+
+    for attachment in attachment_parts {
         let name = match attachment.attachment_name().map(|value| value.to_string()) {
             Some(value) => value,
             None => {
@@ -196,13 +209,14 @@ pub fn process_email(
             }
         };
 
-        let length = attachment.len();
-        let raw_mime = match attachment
-            .content_type()
-            .map(|value| match value.subtype() {
-                Some(subtype) => format!("{}/{}", value.c_type, subtype),
-                None => format!("{}", value.c_type),
-            }) {
+        let length = attachment.decoded_len();
+        let raw_mime: String = match attachment.content_type().map(|value| {
+            let c_type = value.ctype();
+            match value.subtype() {
+                Some(subtype) => format!("{}/{}", c_type, subtype),
+                None => c_type.to_string(),
+            }
+        }) {
             Some(value) => value,
             None => {
                 tracing::warn!(?name, ?length, "ignoring attachment without mime type");
@@ -228,7 +242,7 @@ pub fn process_email(
             (is_inline, attachment.content_id(), html_body.as_mut())
         {
             // Create a data URL for the content
-            let data = attachment.contents();
+            let data = attachment.decoded();
             let base64_data = BASE64_STANDARD.encode(data);
             let data_uri = format!("data:{raw_mime};base64,{base64_data}");
 
@@ -248,8 +262,8 @@ pub fn process_email(
 
         // Capture attachments if allowed
         if is_allowed_attachments {
-            let bytes = attachment.contents();
-            let bytes = Bytes::copy_from_slice(bytes);
+            let bytes = attachment.decoded();
+            let bytes = Bytes::copy_from_slice(&bytes);
             additional_files.push(AdditionalProcessingFile {
                 fixed_id: None,
                 name,

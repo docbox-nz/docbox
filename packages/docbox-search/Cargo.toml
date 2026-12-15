@@ -1,6 +1,6 @@
 [package]
 name = "docbox-search"
-version = "0.13.0"
+version = "0.13.1"
 edition = "2024"
 description = "Docbox multi-backend search abstraction"
 
@@ -41,11 +41,10 @@ itertools.workspace = true
 
 # Opensearch client for Opensearch backend
 [dependencies.opensearch]
-version = "2.3.0"
+version = "2.4.0"
 default-features = false
 features = ["rustls-tls", "aws-auth"]
 
 [dev-dependencies]
-testcontainers = { workspace = true, features = ["http_wait"] }
-testcontainers-modules = { workspace = true, features = ["postgres", "rustfs"] }
+testcontainers.workspace = true
 tokio = { workspace = true, features = ["macros"] }

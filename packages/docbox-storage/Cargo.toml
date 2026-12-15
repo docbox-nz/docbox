@@ -1,6 +1,6 @@
 [package]
 name = "docbox-storage"
-version = "0.8.2"
+version = "0.8.3"
 edition = "2024"
 description = "Docbox storage layer abstraction"
 
@@ -26,7 +26,7 @@ tracing.workspace = true
 aws-config.workspace = true
 
 # S3 SDK
-aws-sdk-s3 = { version = "1.124.0", default-features = false, features = [
+aws-sdk-s3 = { version = "1.165.0", default-features = false, features = [
   "default-https-client",
   "rt-tokio",
   "sigv4a",
@@ -34,7 +34,7 @@ aws-sdk-s3 = { version = "1.124.0", default-features = false, features = [
 
 # Not used: Used to enable the "byte-stream-poll-next" feature, used for the storage
 # implementation to implement stream
-aws-smithy-types = { version = "1.4.5", features = ["byte-stream-poll-next", "rt-tokio"] }
+aws-smithy-types = { version = "1.10.0", features = ["byte-stream-poll-next", "rt-tokio"] }
 
 # Bytes
 bytes.workspace = true
@@ -46,7 +46,6 @@ chrono.workspace = true
 itertools.workspace = true
 
 [dev-dependencies]
-testcontainers = { workspace = true, features = ["http_wait"] }
-testcontainers-modules = { workspace = true, features = ["postgres", "rustfs"] }
+testcontainers.workspace = true
 tokio = { workspace = true, features = ["full"] }
 reqwest.workspace = true

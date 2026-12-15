@@ -4,24 +4,25 @@ use docbox_database::models::tenant::Tenant;
 use docbox_storage::StorageLayer;
 use docbox_storage::s3::S3StorageLayerFactory;
 use docbox_storage::{StorageLayerFactory, s3::S3StorageLayerFactoryConfig};
-use testcontainers::ImageExt;
-use testcontainers::core::WaitFor;
-use testcontainers::core::wait::HttpWaitStrategy;
-use testcontainers_modules::testcontainers::runners::AsyncRunner;
-use testcontainers_modules::{rustfs::RustFS, testcontainers::ContainerAsync};
+use testcontainers::{
+    ContainerAsync, GenericImage, ImageExt,
+    core::{IntoContainerPort, WaitFor, wait::HttpWaitStrategy},
+    runners::AsyncRunner,
+};
 
 const TEST_ACCESS_KEY: &str = "rustfsadmin";
 const TEST_ACCESS_SECRET: &str = "rustfsadmin";
 
 /// Create a new [RustFS](https://rustfs.com) container for testing
-pub async fn test_rustfs_container() -> ContainerAsync<RustFS> {
-    RustFS::default()
-        .with_env_var("RUSTFS_ACCESS_KEY", TEST_ACCESS_KEY)
-        .with_env_var("RUSTFS_SECRET_KEY", TEST_ACCESS_SECRET)
-        .with_ready_conditions(vec![WaitFor::http(
+pub async fn test_rustfs_container() -> ContainerAsync<GenericImage> {
+    GenericImage::new("rustfs/rustfs", "latest")
+        .with_exposed_port(9000.tcp())
+        .with_wait_for(WaitFor::http(
             HttpWaitStrategy::new("/health/ready")
                 .with_response_matcher(|response| response.status().as_u16() == 200),
-        )])
+        ))
+        .with_env_var("RUSTFS_ACCESS_KEY", TEST_ACCESS_KEY)
+        .with_env_var("RUSTFS_SECRET_KEY", TEST_ACCESS_SECRET)
         .start()
         .await
         .unwrap()
@@ -30,13 +31,13 @@ pub async fn test_rustfs_container() -> ContainerAsync<RustFS> {
 /// Create an AWS sdk config for use in tests
 fn test_sdk_config() -> SdkConfig {
     SdkConfig::builder()
-        .behavior_version(BehaviorVersion::v2026_01_12())
+        .behavior_version(BehaviorVersion::v2026_12_14())
         .region(Region::from_static("us-east-1"))
         .build()
 }
 
 /// Create a new storage factory based on the provided rustfs container
-pub async fn test_storage_factory(container: &ContainerAsync<RustFS>) -> StorageLayerFactory {
+pub async fn test_storage_factory(container: &ContainerAsync<GenericImage>) -> StorageLayerFactory {
     let host = container.get_host().await.unwrap();
     let host_port = container.get_host_port_ipv4(9000).await.unwrap();
     let url = format!("http://{host}:{host_port}");
@@ -57,7 +58,7 @@ pub async fn test_storage_factory(container: &ContainerAsync<RustFS>) -> Storage
 }
 
 #[allow(dead_code)]
-pub async fn test_tenant_storage(tenant: &Tenant) -> (StorageLayer, ContainerAsync<RustFS>) {
+pub async fn test_tenant_storage(tenant: &Tenant) -> (StorageLayer, ContainerAsync<GenericImage>) {
     let storage_container = test_rustfs_container().await;
     let storage = test_storage_factory(&storage_container).await;
     let storage = storage.create_layer(tenant.storage_layer_options());

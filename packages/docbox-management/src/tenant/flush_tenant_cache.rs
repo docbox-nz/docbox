@@ -15,7 +15,7 @@ pub enum FlushTenantCacheError {
 pub async fn flush_tenant_cache(api: &ApiConfig) -> Result<(), FlushTenantCacheError> {
     let client = reqwest::Client::new();
 
-    let url = format!("{}/admin/flush-db-cache", &api.url);
+    let url = format!("{}/admin/flush-db-cache", api.url);
     let mut req_builder = client.post(&url);
 
     if let Some(api_key) = api.api_key.as_ref() {

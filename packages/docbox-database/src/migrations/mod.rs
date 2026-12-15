@@ -7,6 +7,7 @@ use crate::{
     },
 };
 use chrono::Utc;
+use sqlx::AssertSqlSafe;
 use std::ops::DerefMut;
 
 pub const ROOT_MIGRATIONS: &[(&str, &str)] = &[
@@ -270,15 +271,17 @@ pub async fn apply_migration(
     // Split the SQL queries into multiple queries
     let queries = migration
         .split(';')
-        .map(|query| query.trim())
+        .map(str::trim)
         .filter(|query| !query.is_empty());
 
     for query in queries {
-        let result = sqlx::query(query)
+        // Safety: These queries are embedded migrations thus are free from any user provided values
+        // and are trusted to be free of any possible sql injection or misuse
+        let safe_query = AssertSqlSafe(query);
+        let result = sqlx::query(safe_query)
             .execute(db.deref_mut())
             .await
             .inspect_err(|error| {
-                eprintln!("{error:?} {query}");
                 tracing::error!(?error, ?migration_name, "failed to perform migration")
             })?;
         let rows_affected = result.rows_affected();
