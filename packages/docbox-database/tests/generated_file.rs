@@ -3,11 +3,10 @@ use docbox_database::{
     models::generated_file::{CreateGeneratedFile, GeneratedFile, GeneratedFileType},
     utils::DatabaseErrorExt,
 };
+use docbox_database_test_supports::{
+    database::test_tenant_db, make_test_document_box, make_test_file,
+};
 use uuid::Uuid;
-
-use crate::common::{database::test_tenant_db, make_test_document_box, make_test_file};
-
-mod common;
 
 /// Tests that a generated file can be created
 #[tokio::test]

@@ -1,5 +1,4 @@
 use crate::common::{
-    database::test_tenant_db,
     processing::{test_office_convert_server_container, test_processing_layer},
     rustfs::test_tenant_storage,
     tenant::test_tenant,
@@ -14,6 +13,7 @@ use docbox_core::{
     },
 };
 use docbox_database::models::file::File;
+use docbox_database_test_supports::test_tenant_db;
 use docbox_processing::ProcessingLayerConfig;
 use uuid::Uuid;
 

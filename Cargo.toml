@@ -5,6 +5,7 @@ members = [
   "packages/docbox-core",
   "packages/docbox-search",
   "packages/docbox-database",
+  "packages/docbox-database-test-supports",
   "packages/docbox-secrets",
   "packages/docbox-storage",
   "packages/docbox-storage-test-supports",
@@ -27,6 +28,7 @@ docbox-core = { version = "0.16.0", path = "packages/docbox-core" }
 
 # Database access
 docbox-database = { version = "0.13.0", path = "packages/docbox-database" }
+docbox-database-test-supports = { version = "0.1.0", path = "packages/docbox-database-test-supports" }
 
 # File processing
 docbox-processing = { version = "0.9.0", path = "packages/docbox-processing" }
@@ -39,7 +41,7 @@ docbox-secrets = { version = "0.6.0", path = "packages/docbox-secrets" }
 
 # Storage access
 docbox-storage = { version = "0.8.0", path = "packages/docbox-storage" }
-docbox-storage-test-supports = { version = "0.8.0", path = "packages/docbox-storage-test-supports" }
+docbox-storage-test-supports = { version = "0.1.0", path = "packages/docbox-storage-test-supports" }
 
 # Web scraping
 docbox-web-scraper = { version = "0.6.1", path = "packages/docbox-web-scraper" }

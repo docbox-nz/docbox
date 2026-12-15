@@ -7,12 +7,12 @@ use docbox_core::{
     },
 };
 use docbox_database::models::folder::Folder;
+use docbox_database_test_supports::test_tenant_db;
 use docbox_search::models::SearchRequest;
 use uuid::Uuid;
 
 use crate::common::{
-    database::test_tenant_db, rustfs::test_tenant_storage, tenant::test_tenant,
-    typesense::test_tenant_search,
+    rustfs::test_tenant_storage, tenant::test_tenant, typesense::test_tenant_search,
 };
 
 mod common;

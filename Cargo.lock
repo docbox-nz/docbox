@@ -2058,6 +2058,7 @@ dependencies = [
  "bytes",
  "chrono",
  "docbox-database",
+ "docbox-database-test-supports",
  "docbox-processing",
  "docbox-search",
  "docbox-secrets",
@@ -2093,6 +2094,7 @@ dependencies = [
  "aws-credential-types",
  "aws-sigv4",
  "chrono",
+ "docbox-database-test-supports",
  "docbox-secrets",
  "moka",
  "serde",
@@ -2105,6 +2107,15 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "docbox-database-test-supports"
+version = "0.1.0"
+dependencies = [
+ "docbox-database",
+ "testcontainers",
  "uuid",
 ]
 
@@ -2253,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "docbox-storage-test-supports"
-version = "0.8.3"
+version = "0.1.0"
 dependencies = [
  "aws-config",
  "docbox-storage",

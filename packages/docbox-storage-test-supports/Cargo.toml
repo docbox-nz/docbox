@@ -1,6 +1,6 @@
 [package]
 name = "docbox-storage-test-supports"
-version = "0.8.3"
+version = "0.1.0"
 edition = "2024"
 description = "Docbox storage layer abstraction - testing supports"
 

@@ -9,14 +9,11 @@ use docbox_database::{
     },
     utils::DatabaseErrorExt,
 };
-use uuid::Uuid;
-
-use crate::common::{
+use docbox_database_test_supports::{
     database::test_tenant_db, make_test_document_box, make_test_file, make_test_file_type,
     make_test_folder,
 };
-
-mod common;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn test_file_create() {

@@ -3,10 +3,7 @@ use docbox_database::{
     migrations::initialize_root_migrations,
     models::root_migration::{CreateRootMigration, RootMigration},
 };
-
-use crate::common::database::{test_database, test_database_container};
-
-mod common;
+use docbox_database_test_supports::database::{test_database, test_database_container};
 
 /// Tests a root migration can be created
 #[tokio::test]

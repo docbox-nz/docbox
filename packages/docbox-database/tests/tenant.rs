@@ -2,11 +2,8 @@ use docbox_database::{
     models::tenant::{CreateTenant, Tenant, UpdateTenant},
     utils::DatabaseErrorExt,
 };
+use docbox_database_test_supports::database::test_root_db;
 use uuid::Uuid;
-
-use crate::common::database::test_root_db;
-
-mod common;
 
 /// Tests that a tenant can be created
 #[tokio::test]

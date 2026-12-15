@@ -1,6 +1,5 @@
 use crate::common::{
-    database::test_tenant_db, rustfs::test_tenant_storage, tenant::test_tenant,
-    typesense::test_tenant_search,
+    rustfs::test_tenant_storage, tenant::test_tenant, typesense::test_tenant_search,
 };
 use docbox_core::{
     document_box::{
@@ -10,6 +9,7 @@ use docbox_core::{
     events::{TenantEventMessage, TenantEventPublisher, mpsc::MpscEventPublisher},
     folders::create_folder::{CreateFolderData, safe_create_folder},
 };
+use docbox_database_test_supports::test_tenant_db;
 
 mod common;
 

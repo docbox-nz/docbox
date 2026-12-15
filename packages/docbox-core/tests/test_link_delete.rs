@@ -1,4 +1,4 @@
-use crate::common::{database::test_tenant_db, tenant::test_tenant, typesense::test_tenant_search};
+use crate::common::{tenant::test_tenant, typesense::test_tenant_search};
 use docbox_core::{
     document_box::create_document_box::{CreateDocumentBox, create_document_box},
     events::{TenantEventMessage, TenantEventPublisher, mpsc::MpscEventPublisher},
@@ -8,6 +8,7 @@ use docbox_core::{
     },
 };
 use docbox_database::models::link::Link;
+use docbox_database_test_supports::test_tenant_db;
 use docbox_search::models::SearchRequest;
 use uuid::Uuid;
 

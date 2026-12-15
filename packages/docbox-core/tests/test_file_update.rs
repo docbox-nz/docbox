@@ -1,5 +1,6 @@
+use std::slice;
+
 use crate::common::{
-    database::test_tenant_db,
     processing::{test_office_convert_server_container, test_processing_layer},
     rustfs::test_tenant_storage,
     tenant::test_tenant,
@@ -15,6 +16,7 @@ use docbox_core::{
     folders::create_folder::{CreateFolderData, safe_create_folder},
 };
 use docbox_database::models::file::File;
+use docbox_database_test_supports::test_tenant_db;
 use docbox_processing::ProcessingLayerConfig;
 use docbox_search::models::{SearchIndexType, SearchRequest};
 use uuid::Uuid;
@@ -107,7 +109,7 @@ async fn test_update_file_name_success() {
         };
 
         let result = search
-            .search_index(&[document_box.scope.to_string()], request, None)
+            .search_index(slice::from_ref(&document_box.scope), request, None)
             .await
             .unwrap();
 
@@ -124,7 +126,7 @@ async fn test_update_file_name_success() {
         };
 
         let result = search
-            .search_index(&[document_box.scope.to_string()], request, None)
+            .search_index(slice::from_ref(&document_box.scope), request, None)
             .await
             .unwrap();
 
@@ -253,7 +255,7 @@ async fn test_update_file_folder_success() {
         };
 
         let result = search
-            .search_index(&[document_box.scope.to_string()], request, None)
+            .search_index(slice::from_ref(&document_box.scope), request, None)
             .await
             .unwrap();
 
@@ -269,7 +271,7 @@ async fn test_update_file_folder_success() {
         };
 
         let result = search
-            .search_index(&[document_box.scope.to_string()], request, None)
+            .search_index(slice::from_ref(&document_box.scope), request, None)
             .await
             .unwrap();
 

@@ -8,7 +8,7 @@ use testcontainers::{
     runners::AsyncRunner,
 };
 
-const TEST_DB_NAME: &str = "docbox_test";
+pub const TEST_DB_NAME: &str = "docbox_test";
 const TEST_DB_USER: &str = "docbox";
 const TEST_DB_PASSWORD: &str = "docbox";
 
@@ -29,8 +29,14 @@ pub async fn test_database_container() -> ContainerAsync<GenericImage> {
         .unwrap()
 }
 
-#[allow(dead_code)]
 pub async fn test_database(container: &ContainerAsync<GenericImage>) -> DbPool {
+    test_database_named(container, TEST_DB_NAME).await
+}
+
+pub async fn test_database_named(
+    container: &ContainerAsync<GenericImage>,
+    db_name: &str,
+) -> DbPool {
     let host_ip = container.get_host().await.unwrap();
     let host_port = container.get_host_port_ipv4(5432).await.unwrap();
 
@@ -39,14 +45,10 @@ pub async fn test_database(container: &ContainerAsync<GenericImage>) -> DbPool {
         .port(host_port)
         .username(TEST_DB_USER)
         .password(TEST_DB_PASSWORD)
-        .database(TEST_DB_NAME)
+        .database(db_name)
         .ssl_mode(docbox_database::sqlx::postgres::PgSslMode::Disable);
 
-    PgPoolOptions::new()
-        .max_connections(100)
-        .connect_with(options)
-        .await
-        .unwrap()
+    PgPoolOptions::new().connect_with(options).await.unwrap()
 }
 
 /// Testing utility to create and setup a database for a tenant to use in tests that
@@ -54,10 +56,6 @@ pub async fn test_database(container: &ContainerAsync<GenericImage>) -> DbPool {
 ///
 /// Requires that the test runner have docker available to launch the postgres
 /// container that will be used
-///
-/// Marked with #[allow(dead_code)] as it is used by tests but
-/// rustc doesn't believe us
-#[allow(dead_code)]
 pub async fn test_tenant_database(container: &ContainerAsync<GenericImage>) -> DbPool {
     let db = test_database(container).await;
     let mut trans = db.begin().await.unwrap();
@@ -73,10 +71,6 @@ pub async fn test_tenant_database(container: &ContainerAsync<GenericImage>) -> D
 ///
 /// Requires that the test runner have docker available to launch the postgres
 /// container that will be used
-///
-/// Marked with #[allow(dead_code)] as it is used by tests but
-/// rustc doesn't believe us
-#[allow(dead_code)]
 pub async fn test_root_database(container: &ContainerAsync<GenericImage>) -> DbPool {
     let db = test_database(container).await;
 
@@ -89,7 +83,6 @@ pub async fn test_root_database(container: &ContainerAsync<GenericImage>) -> DbP
 }
 
 /// Creates a test tenant level database
-#[allow(dead_code)]
 pub async fn test_tenant_db() -> (DbPool, ContainerAsync<GenericImage>) {
     let db_container = test_database_container().await;
     let db = test_tenant_database(&db_container).await;
@@ -98,9 +91,8 @@ pub async fn test_tenant_db() -> (DbPool, ContainerAsync<GenericImage>) {
 }
 
 /// Creates a test root level database
-#[allow(dead_code)]
 pub async fn test_root_db() -> (DbPool, ContainerAsync<GenericImage>) {
-    let db_container = test_database_container().await;
+    let db_container: ContainerAsync<GenericImage> = test_database_container().await;
     let db = test_root_database(&db_container).await;
 
     (db, db_container)

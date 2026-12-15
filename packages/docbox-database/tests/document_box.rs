@@ -1,8 +1,5 @@
 use docbox_database::{models::document_box::DocumentBox, utils::DatabaseErrorExt};
-
-use crate::common::database::test_tenant_db;
-
-mod common;
+use docbox_database_test_supports::database::test_tenant_db;
 
 /// Tests that a document box can be created
 #[tokio::test]

@@ -1,10 +1,7 @@
 use chrono::{Days, Utc};
 use docbox_database::models::tasks::{Task, TaskStatus};
+use docbox_database_test_supports::{database::test_tenant_db, make_test_document_box};
 use uuid::Uuid;
-
-use crate::common::{database::test_tenant_db, make_test_document_box};
-
-mod common;
 
 /// Tests a task can be created
 #[tokio::test]

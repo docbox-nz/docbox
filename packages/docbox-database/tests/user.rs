@@ -1,9 +1,8 @@
 use docbox_database::{models::user::User, utils::DatabaseErrorExt};
+use docbox_database_test_supports::{
+    database::test_tenant_db, make_test_document_box, make_test_link,
+};
 use uuid::Uuid;
-
-use crate::common::{database::test_tenant_db, make_test_document_box, make_test_link};
-
-mod common;
 
 /// Tests that creating a user works correctly
 #[tokio::test]

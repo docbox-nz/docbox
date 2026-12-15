@@ -1,5 +1,4 @@
 use crate::common::{
-    database::test_tenant_db,
     processing::{test_office_convert_server_container, test_processing_layer},
     rustfs::test_tenant_storage,
     tenant::test_tenant,
@@ -10,6 +9,7 @@ use docbox_core::{
     events::TenantEventPublisher,
     files::upload_file::{UploadFile, upload_file},
 };
+use docbox_database_test_supports::database::test_tenant_db;
 use docbox_processing::ProcessingLayerConfig;
 
 mod common;

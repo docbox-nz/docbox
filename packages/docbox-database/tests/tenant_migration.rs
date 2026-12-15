@@ -6,11 +6,8 @@ use docbox_database::{
     },
     utils::DatabaseErrorExt,
 };
+use docbox_database_test_supports::database::test_root_db;
 use uuid::Uuid;
-
-use crate::common::database::test_root_db;
-
-mod common;
 
 /// Tests that we can create a tenant migration
 #[tokio::test]

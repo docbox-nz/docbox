@@ -65,3 +65,4 @@ utoipa.workspace = true
 
 [dev-dependencies]
 testcontainers.workspace = true
+docbox-database-test-supports.workspace = true

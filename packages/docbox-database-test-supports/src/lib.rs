@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 pub mod database;
 
+pub use database::*;
+
 /// Make a test document box (and root folder) for test case with an
 /// optional created by user
 #[allow(unused)]
