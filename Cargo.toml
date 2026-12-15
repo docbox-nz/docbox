@@ -4,6 +4,7 @@ members = [
   "packages/docbox",
   "packages/docbox-core",
   "packages/docbox-search",
+  "packages/docbox-search-test-supports",
   "packages/docbox-database",
   "packages/docbox-database-test-supports",
   "packages/docbox-secrets",
@@ -35,6 +36,7 @@ docbox-processing = { version = "0.9.0", path = "packages/docbox-processing" }
 
 # Search access
 docbox-search = { version = "0.13.0", path = "packages/docbox-search" }
+docbox-search-test-supports = { version = "0.1.0", path = "packages/docbox-search-test-supports" }
 
 # Secret management
 docbox-secrets = { version = "0.6.0", path = "packages/docbox-secrets" }

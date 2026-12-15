@@ -1,16 +1,15 @@
-use crate::common::{
-    processing::{test_office_convert_server_container, test_processing_layer},
-    rustfs::test_tenant_storage,
-    tenant::test_tenant,
-    typesense::test_tenant_search,
-};
+use crate::common::processing::{test_office_convert_server_container, test_processing_layer};
 use docbox_core::{
     document_box::create_document_box::{CreateDocumentBox, create_document_box},
     events::TenantEventPublisher,
     files::upload_file::{UploadFile, upload_file},
+    tenant::tenant_options_ext::TenantOptionsExt,
 };
-use docbox_database_test_supports::database::test_tenant_db;
+
+use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_processing::ProcessingLayerConfig;
+use docbox_search_test_supports::typesense::test_tenant_search;
+use docbox_storage_test_supports::rustfs::test_tenant_storage;
 
 mod common;
 
@@ -21,7 +20,7 @@ async fn test_file_create_success() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
     let processing =

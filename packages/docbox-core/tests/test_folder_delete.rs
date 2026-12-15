@@ -5,15 +5,16 @@ use docbox_core::{
         create_folder::{CreateFolderData, safe_create_folder},
         delete_folder::delete_folder,
     },
+    tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_database::models::folder::Folder;
 use docbox_database_test_supports::test_tenant_db;
 use docbox_search::models::SearchRequest;
+use docbox_storage_test_supports::rustfs::test_tenant_storage;
 use uuid::Uuid;
 
-use crate::common::{
-    rustfs::test_tenant_storage, tenant::test_tenant, typesense::test_tenant_search,
-};
+use docbox_database_test_supports::test_tenant;
+use docbox_search_test_supports::typesense::test_tenant_search;
 
 mod common;
 
@@ -24,7 +25,7 @@ async fn test_delete_folder_success() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let (events, mut events_rx) = MpscEventPublisher::new();
     let events = TenantEventPublisher::Mpsc(events);
@@ -111,7 +112,7 @@ async fn test_delete_folder_children_success() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let (events, mut events_rx) = MpscEventPublisher::new();
     let events = TenantEventPublisher::Mpsc(events);
@@ -263,7 +264,7 @@ async fn test_delete_unknown_folder() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let (events, mut events_rx) = MpscEventPublisher::new();
     let events = TenantEventPublisher::Mpsc(events);

@@ -1,14 +1,8 @@
-use std::collections::HashMap;
-
+use docbox_database_test_supports::test_tenant;
 use docbox_search::{SearchIndexFactory, TypesenseIndexFactory, TypesenseSearchConfig};
+use docbox_search_test_supports::typesense::{TEST_API_KEY, test_typesense_container};
 use docbox_secrets::{Secret, SecretManager, memory::MemorySecretManager};
-
-use crate::common::{
-    tenant::test_tenant,
-    typesense::{TEST_API_KEY, test_typesense_container},
-};
-
-mod common;
+use std::collections::HashMap;
 
 /// Tests that a typesense API key can be loaded from a secrets manager
 /// secret and used with a request

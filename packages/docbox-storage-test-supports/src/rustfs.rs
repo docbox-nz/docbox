@@ -1,5 +1,6 @@
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 use docbox_storage::s3::S3StorageLayerFactory;
+use docbox_storage::{StorageLayer, StorageLayerOptions};
 use docbox_storage::{StorageLayerFactory, s3::S3StorageLayerFactoryConfig};
 use testcontainers::{
     ContainerAsync, GenericImage, ImageExt,
@@ -52,4 +53,20 @@ pub async fn test_storage_factory(container: &ContainerAsync<GenericImage>) -> S
     let config = S3StorageLayerFactoryConfig { endpoint };
 
     StorageLayerFactory::S3(S3StorageLayerFactory::from_config(&aws_config, config))
+}
+
+pub async fn test_tenant_storage(
+    options: StorageLayerOptions,
+) -> (StorageLayer, ContainerAsync<GenericImage>) {
+    let storage_container = test_rustfs_container().await;
+    let storage = test_storage_factory(&storage_container).await;
+    let storage = storage.create_layer(options);
+    storage.create_bucket().await.unwrap();
+
+    let migrations = storage.get_pending_migrations(vec![]).await.unwrap();
+    for migration in migrations {
+        storage.apply_migration(&migration).await.unwrap();
+    }
+
+    (storage, storage_container)
 }

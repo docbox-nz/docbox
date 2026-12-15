@@ -21,8 +21,8 @@ use testcontainers::{ContainerAsync, GenericImage};
 use tokio::time::Instant;
 use uuid::{Uuid, uuid};
 
-use crate::common::typesense::{test_search_factory, test_typesense_container};
 use docbox_database_test_supports::{test_database, test_database_container, test_root_db};
+use docbox_search_test_supports::typesense::{test_search_factory, test_typesense_container};
 use fake::{Fake, faker::lorem::zh_tw::Words};
 use futures::{StreamExt, stream::FuturesUnordered};
 

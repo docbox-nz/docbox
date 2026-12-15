@@ -1,11 +1,7 @@
 use std::slice;
 
-use crate::common::{
-    processing::{test_office_convert_server_container, test_processing_layer},
-    rustfs::test_tenant_storage,
-    tenant::test_tenant,
-    typesense::test_tenant_search,
-};
+use crate::common::processing::{test_office_convert_server_container, test_processing_layer};
+
 use docbox_core::{
     document_box::create_document_box::{CreateDocumentBox, create_document_box},
     events::TenantEventPublisher,
@@ -14,11 +10,14 @@ use docbox_core::{
         upload_file::{UploadFile, upload_file},
     },
     folders::create_folder::{CreateFolderData, safe_create_folder},
+    tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_database::models::file::File;
-use docbox_database_test_supports::test_tenant_db;
+use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_processing::ProcessingLayerConfig;
 use docbox_search::models::{SearchIndexType, SearchRequest};
+use docbox_search_test_supports::typesense::test_tenant_search;
+use docbox_storage_test_supports::rustfs::test_tenant_storage;
 use uuid::Uuid;
 
 mod common;
@@ -30,7 +29,7 @@ async fn test_update_file_name_success() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
     let processing =
@@ -154,7 +153,7 @@ async fn test_update_file_folder_success() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
     let processing =
@@ -299,7 +298,7 @@ async fn test_update_file_pinned_success() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
     let processing =
@@ -374,7 +373,7 @@ async fn test_update_file_folder_unknown_error() {
 
     let (db, _db_container) = test_tenant_db().await;
     let (search, _search_container) = test_tenant_search(&tenant).await;
-    let (storage, _storage_container) = test_tenant_storage(&tenant).await;
+    let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
     let processing =

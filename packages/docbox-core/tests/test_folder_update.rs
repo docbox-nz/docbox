@@ -10,8 +10,8 @@ use docbox_database::models::folder::Folder;
 use docbox_search::models::{SearchIndexType, SearchRequest};
 use uuid::Uuid;
 
-use crate::common::{tenant::test_tenant, typesense::test_tenant_search};
-use docbox_database_test_supports::test_tenant_db;
+use docbox_database_test_supports::{test_tenant, test_tenant_db};
+use docbox_search_test_supports::typesense::test_tenant_search;
 
 mod common;
 

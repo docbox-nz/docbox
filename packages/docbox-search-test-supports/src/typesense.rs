@@ -13,7 +13,6 @@ use testcontainers::{
 pub const TEST_API_KEY: &str = "typesensedev";
 
 /// Create a new [Typesense](https://typesense.org/) container for testing
-#[allow(dead_code)]
 pub async fn test_typesense_container() -> ContainerAsync<GenericImage> {
     GenericImage::new("typesense/typesense", "28.0")
         .with_exposed_port(8108.tcp())
@@ -30,7 +29,6 @@ pub async fn test_typesense_container() -> ContainerAsync<GenericImage> {
 }
 
 /// Create a new search factory based on the provided Typesense container
-#[allow(dead_code)]
 pub async fn test_search_factory(container: &ContainerAsync<GenericImage>) -> SearchIndexFactory {
     let host = container.get_host().await.unwrap();
     let host_port = container.get_host_port_ipv4(8108).await.unwrap();
@@ -49,7 +47,6 @@ pub async fn test_search_factory(container: &ContainerAsync<GenericImage>) -> Se
         .unwrap()
 }
 
-#[allow(dead_code)]
 pub async fn test_tenant_search(
     tenant: &Tenant,
 ) -> (TenantSearchIndex, ContainerAsync<GenericImage>) {

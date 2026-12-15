@@ -2,7 +2,7 @@
 name = "docbox-database-test-supports"
 version = "0.1.0"
 edition = "2024"
-description = "Docbox storage layer abstraction - testing supports"
+description = "Docbox database layer abstraction - testing supports"
 
 license.workspace = true
 authors.workspace = true
