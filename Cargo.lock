@@ -2062,6 +2062,7 @@ dependencies = [
  "docbox-search",
  "docbox-secrets",
  "docbox-storage",
+ "docbox-storage-test-supports",
  "docbox-web-scraper",
  "fake",
  "futures",
@@ -2239,6 +2240,7 @@ dependencies = [
  "bytes",
  "bytes-utils",
  "chrono",
+ "docbox-storage-test-supports",
  "futures",
  "itertools 0.15.0",
  "reqwest",
@@ -2247,6 +2249,15 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "docbox-storage-test-supports"
+version = "0.8.3"
+dependencies = [
+ "aws-config",
+ "docbox-storage",
+ "testcontainers",
 ]
 
 [[package]]

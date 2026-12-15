@@ -83,3 +83,4 @@ testcontainers = { workspace = true, features = ["http_wait"] }
 tokio = { workspace = true, features = ["full"] }
 docbox-search.workspace = true
 fake.workspace = true
+docbox-storage-test-supports.workspace = true

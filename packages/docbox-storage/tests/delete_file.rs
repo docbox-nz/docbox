@@ -1,8 +1,6 @@
 use docbox_storage::UploadFileOptions;
 
-use crate::common::rustfs::{test_rustfs_container, test_storage_factory};
-
-mod common;
+use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 
 /// Tests deleting a file succeeds
 #[tokio::test]

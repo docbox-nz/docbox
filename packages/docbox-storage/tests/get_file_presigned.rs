@@ -1,13 +1,11 @@
-use crate::common::rustfs::{test_rustfs_container, test_storage_factory};
 use aws_sdk_s3::presigning::PresignedRequest;
 use docbox_storage::UploadFileOptions;
+use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 use reqwest::{
     Response,
     header::{HeaderName, HeaderValue},
 };
 use std::{str::FromStr, time::Duration};
-
-mod common;
 
 /// Test helper to perform presigned requests
 async fn presigned_request(request: PresignedRequest) -> Response {
