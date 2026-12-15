@@ -1,5 +1,4 @@
 use docbox_storage::UploadFileOptions;
-
 use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 
 /// Tests deleting a file succeeds

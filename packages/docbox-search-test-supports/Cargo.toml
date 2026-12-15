@@ -14,3 +14,4 @@ docbox-database.workspace = true
 docbox-search.workspace = true
 docbox-secrets.workspace = true
 testcontainers.workspace = true
+docbox-database-test-supports.workspace = true

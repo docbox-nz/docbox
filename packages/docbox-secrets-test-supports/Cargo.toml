@@ -1,0 +1,15 @@
+[package]
+name = "docbox-secrets-test-supports"
+version = "0.1.0"
+edition = "2024"
+description = "Docbox secrets layer abstraction - testing supports"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+docbox-secrets.workspace = true
+aws-config.workspace = true
+testcontainers.workspace = true

@@ -1,5 +1,4 @@
 use docbox_storage::UploadFileOptions;
-
 use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 
 /// Tests getting a file's content succeeds and matches the uploaded content

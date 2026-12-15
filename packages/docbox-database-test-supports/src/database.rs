@@ -12,33 +12,34 @@ pub const TEST_DB_NAME: &str = "docbox_test";
 const TEST_DB_USER: &str = "docbox";
 const TEST_DB_PASSWORD: &str = "docbox";
 
-pub async fn test_database_container() -> ContainerAsync<GenericImage> {
-    GenericImage::new("postgres", "18.1-alpine")
-        .with_exposed_port(5432.tcp())
-        .with_wait_for(WaitFor::message_on_stderr(
-            "database system is ready to accept connections",
-        ))
-        .with_wait_for(WaitFor::message_on_stdout(
-            "database system is ready to accept connections",
-        ))
-        .with_env_var("POSTGRES_DB", TEST_DB_NAME)
-        .with_env_var("POSTGRES_USER", TEST_DB_USER)
-        .with_env_var("POSTGRES_PASSWORD", TEST_DB_PASSWORD)
-        .start()
-        .await
-        .unwrap()
+pub struct DatabaseContainer(ContainerAsync<GenericImage>);
+
+pub async fn test_database_container() -> DatabaseContainer {
+    DatabaseContainer(
+        GenericImage::new("postgres", "18.1-alpine")
+            .with_exposed_port(5432.tcp())
+            .with_wait_for(WaitFor::message_on_stderr(
+                "database system is ready to accept connections",
+            ))
+            .with_wait_for(WaitFor::message_on_stdout(
+                "database system is ready to accept connections",
+            ))
+            .with_env_var("POSTGRES_DB", TEST_DB_NAME)
+            .with_env_var("POSTGRES_USER", TEST_DB_USER)
+            .with_env_var("POSTGRES_PASSWORD", TEST_DB_PASSWORD)
+            .start()
+            .await
+            .unwrap(),
+    )
 }
 
-pub async fn test_database(container: &ContainerAsync<GenericImage>) -> DbPool {
+pub async fn test_database(container: &DatabaseContainer) -> DbPool {
     test_database_named(container, TEST_DB_NAME).await
 }
 
-pub async fn test_database_named(
-    container: &ContainerAsync<GenericImage>,
-    db_name: &str,
-) -> DbPool {
-    let host_ip = container.get_host().await.unwrap();
-    let host_port = container.get_host_port_ipv4(5432).await.unwrap();
+pub async fn test_database_named(container: &DatabaseContainer, db_name: &str) -> DbPool {
+    let host_ip = container.0.get_host().await.unwrap();
+    let host_port = container.0.get_host_port_ipv4(5432).await.unwrap();
 
     let options = PgConnectOptions::new()
         .host(&host_ip.to_string())
@@ -56,7 +57,7 @@ pub async fn test_database_named(
 ///
 /// Requires that the test runner have docker available to launch the postgres
 /// container that will be used
-pub async fn test_tenant_database(container: &ContainerAsync<GenericImage>) -> DbPool {
+pub async fn test_tenant_database(container: &DatabaseContainer) -> DbPool {
     let db = test_database(container).await;
     let mut trans = db.begin().await.unwrap();
     force_apply_tenant_migrations(&mut trans, None)
@@ -71,7 +72,7 @@ pub async fn test_tenant_database(container: &ContainerAsync<GenericImage>) -> D
 ///
 /// Requires that the test runner have docker available to launch the postgres
 /// container that will be used
-pub async fn test_root_database(container: &ContainerAsync<GenericImage>) -> DbPool {
+pub async fn test_root_database(container: &DatabaseContainer) -> DbPool {
     let db = test_database(container).await;
 
     initialize_root_migrations(&db).await.unwrap();
@@ -83,7 +84,7 @@ pub async fn test_root_database(container: &ContainerAsync<GenericImage>) -> DbP
 }
 
 /// Creates a test tenant level database
-pub async fn test_tenant_db() -> (DbPool, ContainerAsync<GenericImage>) {
+pub async fn test_tenant_db() -> (DbPool, DatabaseContainer) {
     let db_container = test_database_container().await;
     let db = test_tenant_database(&db_container).await;
 
@@ -91,8 +92,8 @@ pub async fn test_tenant_db() -> (DbPool, ContainerAsync<GenericImage>) {
 }
 
 /// Creates a test root level database
-pub async fn test_root_db() -> (DbPool, ContainerAsync<GenericImage>) {
-    let db_container: ContainerAsync<GenericImage> = test_database_container().await;
+pub async fn test_root_db() -> (DbPool, DatabaseContainer) {
+    let db_container = test_database_container().await;
     let db = test_root_database(&db_container).await;
 
     (db, db_container)

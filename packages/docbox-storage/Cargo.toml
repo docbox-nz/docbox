@@ -47,6 +47,5 @@ itertools.workspace = true
 
 [dev-dependencies]
 docbox-storage-test-supports.workspace = true
-testcontainers.workspace = true
 tokio = { workspace = true, features = ["full"] }
 reqwest.workspace = true

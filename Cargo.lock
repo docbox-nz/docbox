@@ -2077,7 +2077,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha256",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -2103,7 +2102,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "strum 0.28.0",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -2198,7 +2196,6 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "testcontainers",
  "thiserror 2.0.21",
  "tl",
  "tokio",
@@ -2232,7 +2229,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_with",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -2245,6 +2241,7 @@ name = "docbox-search-test-supports"
 version = "0.1.0"
 dependencies = [
  "docbox-database",
+ "docbox-database-test-supports",
  "docbox-search",
  "docbox-secrets",
  "testcontainers",
@@ -2256,12 +2253,21 @@ version = "0.6.1"
 dependencies = [
  "aws-config",
  "aws-sdk-secretsmanager",
+ "docbox-secrets-test-supports",
  "serde",
  "serde_json",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "docbox-secrets-test-supports"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "docbox-secrets",
+ "testcontainers",
 ]
 
 [[package]]
@@ -2279,7 +2285,6 @@ dependencies = [
  "itertools 0.15.0",
  "reqwest",
  "serde",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
