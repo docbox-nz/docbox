@@ -13,8 +13,6 @@ use docbox_search::models::{SearchIndexType, SearchRequest};
 use docbox_search_test_supports::typesense::test_tenant_search;
 use uuid::Uuid;
 
-mod common;
-
 /// Tests that a link name can be updated successfully
 #[tokio::test]
 async fn test_update_link_name_success() {

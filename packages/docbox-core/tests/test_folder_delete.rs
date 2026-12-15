@@ -8,15 +8,11 @@ use docbox_core::{
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_database::models::folder::Folder;
-use docbox_database_test_supports::test_tenant_db;
+use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_search::models::SearchRequest;
+use docbox_search_test_supports::typesense::test_tenant_search;
 use docbox_storage_test_supports::rustfs::test_tenant_storage;
 use uuid::Uuid;
-
-use docbox_database_test_supports::test_tenant;
-use docbox_search_test_supports::typesense::test_tenant_search;
-
-mod common;
 
 /// Tests that a folder can be deleted successfully
 #[tokio::test]

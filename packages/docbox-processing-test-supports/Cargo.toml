@@ -1,0 +1,14 @@
+[package]
+name = "docbox-processing-test-supports"
+version = "0.1.0"
+edition = "2024"
+description = "Docbox processing layer abstraction - testing supports"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+docbox-processing.workspace = true
+testcontainers.workspace = true

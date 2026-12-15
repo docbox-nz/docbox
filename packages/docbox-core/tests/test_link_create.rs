@@ -3,12 +3,9 @@ use docbox_core::{
     events::{TenantEventMessage, TenantEventPublisher, mpsc::MpscEventPublisher},
     links::create_link::{CreateLinkData, safe_create_link},
 };
-use docbox_search::models::{SearchIndexType, SearchRequest};
-
 use docbox_database_test_supports::{test_tenant, test_tenant_db};
+use docbox_search::models::{SearchIndexType, SearchRequest};
 use docbox_search_test_supports::typesense::test_tenant_search;
-
-mod common;
 
 /// Tests that a link can be created successfully
 #[tokio::test]

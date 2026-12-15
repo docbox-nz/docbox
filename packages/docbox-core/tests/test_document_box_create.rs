@@ -9,8 +9,6 @@ use docbox_core::{
 };
 use docbox_database_test_supports::test_tenant_db;
 
-mod common;
-
 /// Creating a document box that doesn't exist should succeed
 #[tokio::test]
 async fn test_create_document_box_success() {

@@ -72,3 +72,4 @@ testcontainers.workspace = true
 tokio = { workspace = true, features = ["full"] }
 docbox-search.workspace = true
 mime_guess.workspace = true
+docbox-processing-test-supports.workspace = true

@@ -26,8 +26,6 @@ use docbox_search_test_supports::typesense::{test_search_factory, test_typesense
 use fake::{Fake, faker::lorem::zh_tw::Words};
 use futures::{StreamExt, stream::FuturesUnordered};
 
-mod common;
-
 const SEARCH_TEXT_CONTENT: &str = include_str!("./samples/search_text_content_target.txt");
 const SEARCH_TEXT_PHRASE: &str = "Within this content there is a very specific sentence we are searching for, this is that sentence.";
 const SEED_FILE_ID: Uuid = uuid!("278397ec-7f78-4a90-a4be-f4d7df6841a7");

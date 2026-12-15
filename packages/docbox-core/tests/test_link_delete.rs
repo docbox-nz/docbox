@@ -12,8 +12,6 @@ use docbox_search::models::SearchRequest;
 use docbox_search_test_supports::typesense::test_tenant_search;
 use uuid::Uuid;
 
-mod common;
-
 /// Tests that a link can be deleted successfully
 #[tokio::test]
 async fn test_delete_link_success() {

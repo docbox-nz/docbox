@@ -11,8 +11,6 @@ use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_search_test_supports::typesense::test_tenant_search;
 use docbox_storage_test_supports::rustfs::test_tenant_storage;
 
-mod common;
-
 #[tokio::test]
 async fn test_delete_document_box() {
     let tenant = test_tenant();

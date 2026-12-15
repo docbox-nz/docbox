@@ -1,4 +1,3 @@
-use crate::common::processing::{test_office_convert_server_container, test_processing_layer};
 use docbox_core::{
     document_box::create_document_box::{CreateDocumentBox, create_document_box},
     events::TenantEventPublisher,
@@ -7,11 +6,12 @@ use docbox_core::{
 };
 use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_processing::{ProcessingConfig, ProcessingLayerConfig};
+use docbox_processing_test_supports::{
+    test_office_convert_server_container, test_processing_layer,
+};
 use docbox_search_test_supports::typesense::test_tenant_search;
 use docbox_storage_test_supports::rustfs::test_tenant_storage;
 use std::str::FromStr;
-
-mod common;
 
 /// Default limiting should ensure that an email with multiple nested layers of packing
 /// should only unpack the first layer (Immediate attachments)

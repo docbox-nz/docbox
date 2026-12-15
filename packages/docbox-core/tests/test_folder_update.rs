@@ -7,13 +7,10 @@ use docbox_core::{
     },
 };
 use docbox_database::models::folder::Folder;
-use docbox_search::models::{SearchIndexType, SearchRequest};
-use uuid::Uuid;
-
 use docbox_database_test_supports::{test_tenant, test_tenant_db};
+use docbox_search::models::{SearchIndexType, SearchRequest};
 use docbox_search_test_supports::typesense::test_tenant_search;
-
-mod common;
+use uuid::Uuid;
 
 /// Tests that a folder name can be updated successfully
 #[tokio::test]

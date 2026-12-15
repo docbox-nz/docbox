@@ -13,6 +13,7 @@ members = [
   "packages/docbox-web-scraper",
   "packages/docbox-management",
   "packages/docbox-processing",
+  "packages/docbox-processing-test-supports",
   "packages/docbox-http",
   "packages/docbox-management-interface",
 ]
@@ -33,6 +34,7 @@ docbox-database-test-supports = { version = "0.1.0", path = "packages/docbox-dat
 
 # File processing
 docbox-processing = { version = "0.9.0", path = "packages/docbox-processing" }
+docbox-processing-test-supports = { version = "0.1.0", path = "packages/docbox-processing-test-supports" }
 
 # Search access
 docbox-search = { version = "0.13.0", path = "packages/docbox-search" }

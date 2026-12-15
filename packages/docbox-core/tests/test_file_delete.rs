@@ -1,4 +1,3 @@
-use crate::common::processing::{test_office_convert_server_container, test_processing_layer};
 use docbox_core::{
     document_box::create_document_box::{CreateDocumentBox, create_document_box},
     events::{TenantEventPublisher, mpsc::MpscEventPublisher},
@@ -9,14 +8,14 @@ use docbox_core::{
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_database::models::file::File;
-
 use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_processing::ProcessingLayerConfig;
+use docbox_processing_test_supports::{
+    test_office_convert_server_container, test_processing_layer,
+};
 use docbox_search_test_supports::typesense::test_tenant_search;
 use docbox_storage_test_supports::rustfs::test_tenant_storage;
 use uuid::Uuid;
-
-mod common;
 
 /// Tests that a file can be deleted
 #[tokio::test]

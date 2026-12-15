@@ -2060,6 +2060,7 @@ dependencies = [
  "docbox-database",
  "docbox-database-test-supports",
  "docbox-processing",
+ "docbox-processing-test-supports",
  "docbox-search",
  "docbox-search-test-supports",
  "docbox-secrets",
@@ -2182,6 +2183,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "docbox-database",
+ "docbox-processing-test-supports",
  "docbox-search",
  "docbox-storage",
  "futures",
@@ -2202,6 +2204,14 @@ dependencies = [
  "tokio",
  "tracing",
  "utoipa",
+]
+
+[[package]]
+name = "docbox-processing-test-supports"
+version = "0.1.0"
+dependencies = [
+ "docbox-processing",
+ "testcontainers",
 ]
 
 [[package]]
