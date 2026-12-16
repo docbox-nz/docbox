@@ -1,3 +1,4 @@
+use docbox_database::DatabasePoolCacheConfig;
 use docbox_database::migrations::{apply_root_migrations, initialize_root_migrations};
 use docbox_database::{
     DbPool, PgConnectOptions, PgPoolOptions, migrations::force_apply_tenant_migrations,
@@ -50,6 +51,20 @@ pub async fn test_database_named(container: &DatabaseContainer, db_name: &str) -
         .ssl_mode(docbox_database::sqlx::postgres::PgSslMode::Disable);
 
     PgPoolOptions::new().connect_with(options).await.unwrap()
+}
+
+pub async fn test_database_pool_config(
+    container: &DatabaseContainer,
+    root_secret_name: String,
+) -> DatabasePoolCacheConfig {
+    let host_ip = container.0.get_host().await.unwrap();
+    let host_port = container.0.get_host_port_ipv4(5432).await.unwrap();
+    DatabasePoolCacheConfig {
+        host: host_ip.to_string(),
+        port: host_port,
+        root_secret_name: Some(root_secret_name),
+        ..Default::default()
+    }
 }
 
 /// Testing utility to create and setup a database for a tenant to use in tests that
