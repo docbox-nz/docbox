@@ -1,8 +1,15 @@
 use std::sync::Arc;
 
 use docbox_core::{
-    database::{DatabasePoolCache, sqlx::types::uuid::uuid},
+    database::{
+        DatabasePoolCache,
+        create::{check_database_exists, check_database_role_exists},
+        models::tenant::Tenant,
+        sqlx::types::uuid::uuid,
+    },
     search::{DatabaseSearchConfig, DatabaseSearchIndexFactory},
+    secrets::SecretManager,
+    tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_database_test_supports::{
     test_database_container, test_database_pool_config, test_root_database,
@@ -17,6 +24,48 @@ use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_f
 use crate::common::database_provider::TestDatabaseProvider;
 
 mod common;
+
+/// Asserts the tenant db record matches the config values
+fn assert_tenant_matches_config(tenant: &Tenant, config: &CreateTenantConfig) {
+    assert_eq!(tenant.id, config.id);
+    assert_eq!(tenant.name, config.name);
+    assert_eq!(tenant.env, config.env);
+    assert_eq!(tenant.db_name, config.db_name);
+    assert_eq!(tenant.db_secret_name, config.db_secret_name);
+    assert_eq!(tenant.db_iam_user_name, None);
+    assert_eq!(tenant.s3_name, config.storage_bucket_name);
+    assert_eq!(tenant.os_index_name, config.search_index_name);
+}
+
+/// Asserts that the secret manager contains the secret for the tenant and that the value matches
+async fn assert_tenant_db_user_secret_exists(secrets: &SecretManager, config: &CreateTenantConfig) {
+    let secret = secrets
+        .get_secret(config.db_secret_name.as_ref().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+
+    let value = match secret {
+        docbox_core::secrets::Secret::String(value) => value,
+        docbox_core::secrets::Secret::Binary(_) => panic!("unexpected binary db user secret"),
+    };
+
+    let parsed: serde_json::Value = serde_json::from_str(&value).unwrap();
+    let obj = parsed.as_object().expect("user secret was not an object");
+    let username = obj
+        .get("username")
+        .expect("username must be present")
+        .as_str()
+        .expect("username must be a string");
+    let password = obj
+        .get("password")
+        .expect("password must be present")
+        .as_str()
+        .expect("password must be a string");
+
+    assert_eq!(username, config.db_role_name);
+    assert!(password.len() == 30);
+}
 
 /// Tests creating a tenant using a opensearch search backend
 #[tokio::test]
@@ -52,7 +101,7 @@ async fn test_create_tenant_typesense() {
     let search_factory = test_search_factory(&search_container).await;
 
     let db_container = test_database_container().await;
-    test_root_database(&db_container).await;
+    let root_db = test_root_database(&db_container).await;
 
     let db_provider = TestDatabaseProvider {
         container: db_container,
@@ -63,18 +112,49 @@ async fn test_create_tenant_typesense() {
         &search_factory,
         &storage_factory,
         &secrets,
-        config,
+        config.clone(),
     )
     .await
     .unwrap();
 
-    // TODO: Checks for success
+    // Check the created tenant matches
+    assert_tenant_matches_config(&tenant, &config);
+
+    // Check the tenant db exists
+    let db_exists = check_database_exists(&root_db, &config.db_name)
+        .await
+        .unwrap();
+    assert!(db_exists);
+
+    // Check tenant db role exists
+    let role_exists = check_database_role_exists(&root_db, &config.db_role_name)
+        .await
+        .unwrap();
+    assert!(role_exists);
+
+    // Check user secret exists
+    assert_tenant_db_user_secret_exists(&secrets, &config).await;
+
+    // Check storage bucket exists
+    let bucket_exists = storage_factory
+        .create_layer(tenant.storage_layer_options())
+        .bucket_exists()
+        .await
+        .unwrap();
+    assert!(bucket_exists);
+
+    // Check search index exists
+    let search_exists = search_factory
+        .create_search_index(&tenant)
+        .index_exists()
+        .await
+        .unwrap();
+    assert!(search_exists);
 }
 
 /// Tests creating a tenant using a database search backend
 #[tokio::test]
 async fn test_create_tenant_database() {
-    // TODO:
     let config = CreateTenantConfig {
         id: uuid!("6b7f6889-324a-4f09-9450-f5d0cb3176a6"),
         name: "Test Tenant".to_string(),
@@ -107,7 +187,7 @@ async fn test_create_tenant_database() {
     let storage_factory = test_storage_factory(&storage).await;
 
     let db_container = test_database_container().await;
-    test_root_database(&db_container).await;
+    let root_db = test_root_database(&db_container).await;
 
     let aws_config = test_sdk_config();
     let pool = DatabasePoolCache::from_config(
@@ -130,10 +210,43 @@ async fn test_create_tenant_database() {
         &search_factory,
         &storage_factory,
         &secrets,
-        config,
+        config.clone(),
     )
     .await
     .unwrap();
 
-    // TODO: Checks for success
+    // Check the created tenant matches
+    assert_tenant_matches_config(&tenant, &config);
+
+    // Check the tenant db exists
+    let db_exists = check_database_exists(&root_db, &config.db_name)
+        .await
+        .unwrap();
+    assert!(db_exists);
+
+    // Check tenant db role exists
+    let role_exists = check_database_role_exists(&root_db, &config.db_role_name)
+        .await
+        .unwrap();
+    assert!(role_exists);
+
+    // Check user secret exists
+    assert_tenant_db_user_secret_exists(&secrets, &config).await;
+
+    // Check storage bucket exists
+    let bucket_exists = storage_factory
+        .create_layer(tenant.storage_layer_options())
+        .bucket_exists()
+        .await
+        .unwrap();
+    assert!(bucket_exists);
+
+    // Check search index exists
+    // (Database search is a special case, this always returns false)
+    let search_exists = search_factory
+        .create_search_index(&tenant)
+        .index_exists()
+        .await
+        .unwrap();
+    assert!(!search_exists);
 }
