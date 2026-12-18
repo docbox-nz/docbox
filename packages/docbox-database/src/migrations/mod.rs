@@ -98,6 +98,10 @@ pub const TENANT_MIGRATIONS: &[(&str, &str)] = &[
         "m16_docbox_tasks_constraint",
         include_str!("./tenant/m16_docbox_tasks_constraint.sql"),
     ),
+    (
+        "m17_create_missing_indexes",
+        include_str!("./tenant/m17_create_missing_indexes.sql"),
+    ),
 ];
 
 /// Initialize the table used for root migration tracking
