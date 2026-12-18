@@ -2152,6 +2152,7 @@ dependencies = [
  "docbox-core",
  "docbox-database-test-supports",
  "docbox-management-interface",
+ "docbox-management-test-supports",
  "docbox-processing-test-supports",
  "docbox-search-test-supports",
  "docbox-secrets-test-supports",
@@ -2175,6 +2176,19 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "uuid",
+]
+
+[[package]]
+name = "docbox-management-test-supports"
+version = "0.1.0"
+dependencies = [
+ "docbox-database-test-supports",
+ "docbox-management",
+ "docbox-processing-test-supports",
+ "docbox-search-test-supports",
+ "docbox-secrets-test-supports",
+ "docbox-storage-test-supports",
+ "testcontainers",
 ]
 
 [[package]]

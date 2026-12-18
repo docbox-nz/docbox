@@ -13,6 +13,7 @@ members = [
   "packages/docbox-storage-test-supports",
   "packages/docbox-web-scraper",
   "packages/docbox-management",
+  "packages/docbox-management-test-supports",
   "packages/docbox-processing",
   "packages/docbox-processing-test-supports",
   "packages/docbox-http",
@@ -57,6 +58,10 @@ docbox-http = { version = "0.10.0", path = "packages/docbox-http" }
 
 # Management interface
 docbox-management-interface = { version = "0.1.0", path = "packages/docbox-management-interface" }
+
+# Management test supports
+docbox-management = { version = "0.14.0", path = "packages/docbox-management" }
+docbox-management-test-supports = { path = "packages/docbox-management-test-supports" }
 
 # Async runtime
 tokio = "1.49.0"
