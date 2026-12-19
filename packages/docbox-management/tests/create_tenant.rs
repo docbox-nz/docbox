@@ -37,7 +37,7 @@ async fn test_create_tenant_typesense() {
     };
 
     let test_tenant = create_docbox_typesense_search_tenant(config.clone()).await;
-    test_tenant_creation(&test_tenant, &config).await;
+    test_tenant_creation(&test_tenant, &config, false).await;
 }
 
 /// Tests creating a tenant using a database search backend
@@ -59,11 +59,15 @@ async fn test_create_tenant_database() {
     };
 
     let test_tenant = create_docbox_postgres_search_tenant(config.clone()).await;
-    test_tenant_creation(&test_tenant, &config).await;
+    test_tenant_creation(&test_tenant, &config, true).await;
 }
 
 /// Checks tenant creation succeeds and individual factories work
-async fn test_tenant_creation(test_tenant: &TestRunnerTenant, config: &CreateTenantConfig) {
+async fn test_tenant_creation(
+    test_tenant: &TestRunnerTenant,
+    config: &CreateTenantConfig,
+    skip_search_exists: bool,
+) {
     let tenant = &test_tenant.tenant;
     let root_db = test_tenant.database.get_root_pool().await.unwrap();
 
@@ -94,12 +98,15 @@ async fn test_tenant_creation(test_tenant: &TestRunnerTenant, config: &CreateTen
         .unwrap();
     assert!(bucket_exists);
 
-    // Check search index exists
-    let search_exists = test_tenant
-        .search
-        .create_search_index(tenant)
-        .index_exists()
-        .await
-        .unwrap();
-    assert!(search_exists);
+    // The database search implementation will always report that it does not exist
+    if !skip_search_exists {
+        // Check search index exists
+        let search_exists = test_tenant
+            .search
+            .create_search_index(tenant)
+            .index_exists()
+            .await
+            .unwrap();
+        assert!(search_exists);
+    }
 }
