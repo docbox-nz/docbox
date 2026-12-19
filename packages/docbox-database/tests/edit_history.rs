@@ -1,14 +1,11 @@
 use docbox_database::models::edit_history::{
     CreateEditHistory, CreateEditHistoryType, EditHistory, EditHistoryMetadata, EditHistoryType,
 };
-use sqlx::types::Json;
-
-use crate::common::{
+use docbox_database_test_supports::{
     database::test_tenant_db, make_test_document_box, make_test_file, make_test_folder,
     make_test_link,
 };
-
-mod common;
+use sqlx::types::Json;
 
 /// Tests that an edit history item can be created
 #[tokio::test]

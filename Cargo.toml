@@ -4,11 +4,18 @@ members = [
   "packages/docbox",
   "packages/docbox-core",
   "packages/docbox-search",
+  "packages/docbox-search-test-supports",
   "packages/docbox-database",
+  "packages/docbox-database-test-supports",
   "packages/docbox-secrets",
+  "packages/docbox-secrets-test-supports",
+  "packages/docbox-storage",
+  "packages/docbox-storage-test-supports",
   "packages/docbox-web-scraper",
   "packages/docbox-management",
+  "packages/docbox-management-test-supports",
   "packages/docbox-processing",
+  "packages/docbox-processing-test-supports",
   "packages/docbox-http",
   "packages/docbox-management-interface",
 ]
@@ -25,18 +32,23 @@ docbox-core = { version = "0.16.0", path = "packages/docbox-core" }
 
 # Database access
 docbox-database = { version = "0.13.0", path = "packages/docbox-database" }
+docbox-database-test-supports = { path = "packages/docbox-database-test-supports" }
 
 # File processing
 docbox-processing = { version = "0.9.0", path = "packages/docbox-processing" }
+docbox-processing-test-supports = { path = "packages/docbox-processing-test-supports" }
 
 # Search access
 docbox-search = { version = "0.13.0", path = "packages/docbox-search" }
+docbox-search-test-supports = { path = "packages/docbox-search-test-supports" }
 
 # Secret management
 docbox-secrets = { version = "0.6.0", path = "packages/docbox-secrets" }
+docbox-secrets-test-supports = { path = "packages/docbox-secrets-test-supports" }
 
 # Storage access
 docbox-storage = { version = "0.8.0", path = "packages/docbox-storage" }
+docbox-storage-test-supports = { path = "packages/docbox-storage-test-supports" }
 
 # Web scraping
 docbox-web-scraper = { version = "0.6.1", path = "packages/docbox-web-scraper" }
@@ -46,6 +58,10 @@ docbox-http = { version = "0.10.0", path = "packages/docbox-http" }
 
 # Management interface
 docbox-management-interface = { version = "0.1.0", path = "packages/docbox-management-interface" }
+
+# Management test supports
+docbox-management = { version = "0.14.0", path = "packages/docbox-management" }
+docbox-management-test-supports = { path = "packages/docbox-management-test-supports" }
 
 # Async runtime
 tokio = "1.49.0"

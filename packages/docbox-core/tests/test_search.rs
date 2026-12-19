@@ -3,32 +3,27 @@ use std::time::Duration;
 use docbox_core::files::index_file::create_file_index;
 use docbox_database::{
     DbPool,
-    migrations::apply_tenant_migrations,
     models::{
         document_box::DocumentBox,
         file::{CreateFile, File},
         folder::{CreateFolder, Folder},
-        tenant::{CreateTenant, Tenant},
     },
 };
 use docbox_processing::ProcessingIndexMetadata;
 use docbox_search::{
-    DatabaseSearchIndex, TenantSearchIndex,
+    TenantSearchIndex,
     models::{DocumentPage, FileSearchRequest, SearchRequest},
 };
 use itertools::Itertools;
-use testcontainers::{ContainerAsync, GenericImage};
 use tokio::time::Instant;
 use uuid::{Uuid, uuid};
 
-use crate::common::{
-    database::{test_database, test_database_container, test_root_db},
-    typesense::{test_search_factory, test_typesense_container},
+use docbox_search_test_supports::{
+    database::{create_search_index_database, create_test_search_tenant},
+    typesense::test_tenant_search,
 };
 use fake::{Fake, faker::lorem::zh_tw::Words};
 use futures::{StreamExt, stream::FuturesUnordered};
-
-mod common;
 
 const SEARCH_TEXT_CONTENT: &str = include_str!("./samples/search_text_content_target.txt");
 const SEARCH_TEXT_PHRASE: &str = "Within this content there is a very specific sentence we are searching for, this is that sentence.";
@@ -122,103 +117,9 @@ async fn seed_index_data(
     (document_box, root)
 }
 
-#[allow(unused)]
-struct TestTenant {
-    tenant: Tenant,
-    //
-    root_db: DbPool,
-    root_db_container: ContainerAsync<GenericImage>,
-    //
-    tenant_db: DbPool,
-    tenant_db_container: ContainerAsync<GenericImage>,
-}
-
-async fn create_test_tenant() -> TestTenant {
-    // Initialize root database
-    let (root_db, root_db_container) = test_root_db().await;
-
-    // Initialize test tenant
-    let tenant_id = Uuid::new_v4();
-    let tenant = Tenant::create(
-        &root_db,
-        CreateTenant {
-            id: tenant_id,
-            name: "test".to_string(),
-            db_name: "test".to_string(),
-            db_secret_name: Some("test".to_string()),
-            db_iam_user_name: None,
-            s3_name: "test".to_string(),
-            os_index_name: "test".to_string(),
-            env: "Development".to_string(),
-            event_queue_url: None,
-        },
-    )
-    .await
-    .unwrap();
-
-    // Create tenant database
-    let tenant_db_container = test_database_container().await;
-    let tenant_db = test_database(&tenant_db_container).await;
-
-    // Apply tenant migrations properly
-    {
-        let mut root_trans = root_db.begin().await.unwrap();
-        let mut trans = tenant_db.begin().await.unwrap();
-        apply_tenant_migrations(&mut root_trans, &mut trans, &tenant, None)
-            .await
-            .unwrap();
-        trans.commit().await.unwrap();
-        root_trans.commit().await.unwrap();
-    }
-
-    TestTenant {
-        tenant,
-        root_db,
-        root_db_container,
-        tenant_db,
-        tenant_db_container,
-    }
-}
-
-async fn create_search_index_typesense(
-    test_tenant: &TestTenant,
-) -> (TenantSearchIndex, ContainerAsync<GenericImage>) {
-    let container = test_typesense_container().await;
-    let search = test_search_factory(&container).await;
-    let index = search.create_search_index(&test_tenant.tenant);
-
-    index.create_index().await.unwrap();
-
-    (index, container)
-}
-
-async fn create_search_index_database(test_tenant: &TestTenant) -> TenantSearchIndex {
-    // Create search index
-    let search = TenantSearchIndex::Database(DatabaseSearchIndex::from_pool(
-        test_tenant.tenant_db.clone(),
-    ));
-    search.create_index().await.unwrap();
-
-    // Apply search migrations
-    {
-        let mut root_trans = test_tenant.root_db.begin().await.unwrap();
-        let mut trans = test_tenant.tenant_db.begin().await.unwrap();
-
-        search
-            .apply_migrations(&test_tenant.tenant, &mut root_trans, &mut trans, None)
-            .await
-            .unwrap();
-
-        trans.commit().await.unwrap();
-        root_trans.commit().await.unwrap();
-    }
-
-    search
-}
-
 #[tokio::test]
 async fn test_search() {
-    let test_tenant = create_test_tenant().await;
+    let test_tenant = create_test_search_tenant().await;
     let search = create_search_index_database(&test_tenant).await;
 
     let db = &test_tenant.tenant_db;
@@ -290,7 +191,7 @@ async fn test_search() {
 #[tokio::test]
 #[ignore = "Benchmarking test for search performance"]
 async fn test_search_database() {
-    let test_tenant = create_test_tenant().await;
+    let test_tenant = create_test_search_tenant().await;
     let search = create_search_index_database(&test_tenant).await;
 
     println!("finished initialize");
@@ -423,8 +324,8 @@ async fn test_search_database() {
 #[tokio::test]
 #[ignore = "Benchmarking test for search performance"]
 async fn test_search_typesense() {
-    let test_tenant = create_test_tenant().await;
-    let (search, _search_container) = create_search_index_typesense(&test_tenant).await;
+    let test_tenant = create_test_search_tenant().await;
+    let (search, _search_container) = test_tenant_search(&test_tenant.tenant).await;
 
     println!("finished initialize");
 

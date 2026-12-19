@@ -1,10 +1,10 @@
-use crate::common::processing::{test_office_convert_server_container, test_processing_layer};
 use bytes::Bytes;
 use docbox_database::models::generated_file::GeneratedFileType;
 use docbox_processing::{ProcessingError, ProcessingLayerConfig, ProcessingOutput, process_file};
+use docbox_processing_test_supports::{
+    test_office_convert_server_container, test_processing_layer,
+};
 use std::path::Path;
-
-mod common;
 
 /// Test processing a PDF file
 #[tokio::test]

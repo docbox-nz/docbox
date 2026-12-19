@@ -1,10 +1,7 @@
 use aws_sdk_s3::presigning::PresignedRequest;
+use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 use reqwest::header::{HeaderName, HeaderValue};
 use std::str::FromStr;
-
-use crate::common::rustfs::{test_rustfs_container, test_storage_factory};
-
-mod common;
 
 /// Test helper to perform presigned uploads
 async fn presigned_upload(request: PresignedRequest, data: &'static [u8]) {

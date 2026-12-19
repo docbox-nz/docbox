@@ -1,6 +1,4 @@
-use crate::common::rustfs::{test_rustfs_container, test_storage_factory};
-
-mod common;
+use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 
 /// Tests that a bucket can be deleted after being created
 #[tokio::test]

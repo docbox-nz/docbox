@@ -1,7 +1,3 @@
-use crate::common::{
-    database::test_tenant_db, make_test_document_box, make_test_folder, make_test_link,
-    make_test_user,
-};
 use docbox_database::{
     models::{
         link::{CreateLink, Link},
@@ -9,9 +5,11 @@ use docbox_database::{
     },
     utils::DatabaseErrorExt,
 };
+use docbox_database_test_supports::{
+    database::test_tenant_db, make_test_document_box, make_test_folder, make_test_link,
+    make_test_user,
+};
 use uuid::Uuid;
-
-mod common;
 
 /// Tests that a link can be created
 #[tokio::test]

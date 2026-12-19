@@ -1,4 +1,3 @@
-use crate::common::database::test_tenant_db;
 use docbox_core::{
     document_box::create_document_box::{
         CreateDocumentBox, CreateDocumentBoxError, create_document_box,
@@ -8,8 +7,7 @@ use docbox_core::{
         noop::NoopEventPublisher,
     },
 };
-
-mod common;
+use docbox_database_test_supports::test_tenant_db;
 
 /// Creating a document box that doesn't exist should succeed
 #[tokio::test]

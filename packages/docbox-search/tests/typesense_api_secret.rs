@@ -1,32 +1,16 @@
-use std::collections::HashMap;
-
-use docbox_search::{SearchIndexFactory, TypesenseIndexFactory, TypesenseSearchConfig};
-use docbox_secrets::{Secret, SecretManager, memory::MemorySecretManager};
-
-use crate::common::{
-    tenant::test_tenant,
-    typesense::{TEST_API_KEY, test_typesense_container},
+use docbox_database_test_supports::test_tenant;
+use docbox_search_test_supports::typesense::{
+    TEST_API_KEY, test_search_factory_with_secrets, test_typesense_container,
 };
-
-mod common;
+use docbox_secrets::{Secret, SecretManager, memory::MemorySecretManager};
+use std::collections::HashMap;
 
 /// Tests that a typesense API key can be loaded from a secrets manager
 /// secret and used with a request
 #[tokio::test]
 async fn test_typesense_api_secret() {
     let container = test_typesense_container().await;
-
-    let host = container.get_host().await.unwrap();
-    let host_port = container.get_host_port_ipv4(8108).await.unwrap();
-    let url = format!("http://{host}:{host_port}");
-
     let secret_name = "typesense/test-secret";
-
-    let config = TypesenseSearchConfig {
-        url,
-        api_key: None,
-        api_key_secret_name: Some(secret_name.to_string()),
-    };
 
     // Make a secret manager with the required secret
     let memory = MemorySecretManager::new(
@@ -38,12 +22,12 @@ async fn test_typesense_api_secret() {
         .collect::<HashMap<_, _>>(),
         None,
     );
+    let secrets: SecretManager = SecretManager::Memory(memory);
 
-    let secrets = SecretManager::Memory(memory);
+    let search =
+        test_search_factory_with_secrets(&container, secrets, None, Some(secret_name.to_string()))
+            .await;
 
-    let search = TypesenseIndexFactory::from_config(secrets, config)
-        .map(SearchIndexFactory::Typesense)
-        .unwrap();
     let index = search.create_search_index(&test_tenant());
 
     // Test that the client works (API key is lazily initialized)

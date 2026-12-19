@@ -1,0 +1,17 @@
+[package]
+name = "docbox-search-test-supports"
+version = "0.1.0"
+edition = "2024"
+description = "Docbox search layer abstraction - testing supports"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+docbox-database.workspace = true
+docbox-search.workspace = true
+docbox-secrets.workspace = true
+testcontainers.workspace = true
+docbox-database-test-supports.workspace = true

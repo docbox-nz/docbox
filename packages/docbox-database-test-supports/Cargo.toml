@@ -1,0 +1,15 @@
+[package]
+name = "docbox-database-test-supports"
+version = "0.1.0"
+edition = "2024"
+description = "Docbox database layer abstraction - testing supports"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+docbox-database.workspace = true
+testcontainers.workspace = true
+uuid.workspace = true

@@ -1,16 +1,12 @@
-use std::str::FromStr;
-
 use bytes::Bytes;
 use docbox_database::models::generated_file::GeneratedFileType;
 use docbox_processing::{
     ProcessingLayerConfig, process_file,
     text::{is_application_file, is_text_file, process_text},
 };
+use docbox_processing_test_supports::noop_processing_layer;
 use mime::Mime;
-
-use crate::common::processing::noop_processing_layer;
-
-mod common;
+use std::str::FromStr;
 
 fn mime(value: &str) -> Mime {
     Mime::from_str(value).unwrap()

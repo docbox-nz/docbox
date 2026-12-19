@@ -1,0 +1,76 @@
+use docbox_database::models::tenant::Tenant;
+use docbox_search::{
+    SearchIndexFactory, TenantSearchIndex, TypesenseApiKey, TypesenseIndexFactory,
+    TypesenseSearchConfig,
+};
+use docbox_secrets::{SecretManager, memory::MemorySecretManager};
+use testcontainers::{
+    ContainerAsync, GenericImage, ImageExt,
+    core::{IntoContainerPort, WaitFor, wait::HttpWaitStrategy},
+    runners::AsyncRunner,
+};
+
+pub const TEST_API_KEY: &str = "typesensedev";
+
+pub struct TypesenseContainer(ContainerAsync<GenericImage>);
+
+/// Create a new [Typesense](https://typesense.org/) container for testing
+pub async fn test_typesense_container() -> TypesenseContainer {
+    TypesenseContainer(
+        GenericImage::new("typesense/typesense", "28.0")
+            .with_exposed_port(8108.tcp())
+            .with_wait_for(WaitFor::seconds(5))
+            .with_wait_for(WaitFor::http(
+                HttpWaitStrategy::new("/health").with_expected_status_code(200u16),
+            ))
+            .with_env_var("TYPESENSE_API_KEY", TEST_API_KEY)
+            .with_env_var("TYPESENSE_DATA_DIR", "/data")
+            .with_mount(testcontainers::core::Mount::tmpfs_mount("/data"))
+            .start()
+            .await
+            .unwrap(),
+    )
+}
+
+/// Create a new search factory based on the provided Typesense container
+pub async fn test_search_factory_with_secrets(
+    container: &TypesenseContainer,
+    secrets: SecretManager,
+    api_key: Option<TypesenseApiKey>,
+    api_key_secret_name: Option<String>,
+) -> SearchIndexFactory {
+    let host = container.0.get_host().await.unwrap();
+    let host_port = container.0.get_host_port_ipv4(8108).await.unwrap();
+    let url = format!("http://{host}:{host_port}");
+
+    let config = TypesenseSearchConfig {
+        url,
+        api_key,
+        api_key_secret_name,
+    };
+
+    TypesenseIndexFactory::from_config(secrets, config)
+        .map(SearchIndexFactory::Typesense)
+        .unwrap()
+}
+
+/// Create a new search factory based on the provided Typesense container
+pub async fn test_search_factory(container: &TypesenseContainer) -> SearchIndexFactory {
+    let secrets = SecretManager::Memory(MemorySecretManager::default());
+    test_search_factory_with_secrets(
+        container,
+        secrets,
+        Some(TypesenseApiKey::new(TEST_API_KEY.to_string())),
+        None,
+    )
+    .await
+}
+
+pub async fn test_tenant_search(tenant: &Tenant) -> (TenantSearchIndex, TypesenseContainer) {
+    let search_container = test_typesense_container().await;
+    let search = test_search_factory(&search_container).await;
+    let search = search.create_search_index(tenant);
+    search.create_index().await.unwrap();
+
+    (search, search_container)
+}

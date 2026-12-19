@@ -1,8 +1,5 @@
 use docbox_secrets::{Secret, SecretManager, SetSecretOutcome, memory::MemorySecretManager};
-
-use crate::common::aws::{test_aws_secrets_manager_client, test_loker_container};
-
-mod common;
+use docbox_secrets_test_supports::aws::{test_aws_secrets_manager_client, test_loker_container};
 
 #[tokio::test]
 async fn test_set_secret_aws_success() {

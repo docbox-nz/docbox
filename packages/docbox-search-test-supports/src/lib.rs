@@ -1,2 +1,2 @@
-pub mod tenant;
+pub mod database;
 pub mod typesense;

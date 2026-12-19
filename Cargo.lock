@@ -2058,10 +2058,14 @@ dependencies = [
  "bytes",
  "chrono",
  "docbox-database",
+ "docbox-database-test-supports",
  "docbox-processing",
+ "docbox-processing-test-supports",
  "docbox-search",
+ "docbox-search-test-supports",
  "docbox-secrets",
  "docbox-storage",
+ "docbox-storage-test-supports",
  "docbox-web-scraper",
  "fake",
  "futures",
@@ -2073,7 +2077,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha256",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -2092,18 +2095,27 @@ dependencies = [
  "aws-credential-types",
  "aws-sigv4",
  "chrono",
+ "docbox-database-test-supports",
  "docbox-secrets",
  "moka",
  "serde",
  "serde_json",
  "sqlx",
  "strum 0.28.0",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "url",
  "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "docbox-database-test-supports"
+version = "0.1.0"
+dependencies = [
+ "docbox-database",
+ "testcontainers",
  "uuid",
 ]
 
@@ -2138,7 +2150,13 @@ version = "0.14.0"
 dependencies = [
  "aws-config",
  "docbox-core",
+ "docbox-database-test-supports",
  "docbox-management-interface",
+ "docbox-management-test-supports",
+ "docbox-processing-test-supports",
+ "docbox-search-test-supports",
+ "docbox-secrets-test-supports",
+ "docbox-storage-test-supports",
  "futures",
  "rand 0.10.5",
  "reqwest",
@@ -2161,6 +2179,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "docbox-management-test-supports"
+version = "0.1.0"
+dependencies = [
+ "docbox-database-test-supports",
+ "docbox-management",
+ "docbox-processing-test-supports",
+ "docbox-search-test-supports",
+ "docbox-secrets-test-supports",
+ "docbox-storage-test-supports",
+ "serde_json",
+ "testcontainers",
+]
+
+[[package]]
 name = "docbox-processing"
 version = "0.9.1"
 dependencies = [
@@ -2169,6 +2201,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "docbox-database",
+ "docbox-processing-test-supports",
  "docbox-search",
  "docbox-storage",
  "futures",
@@ -2183,12 +2216,19 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "testcontainers",
  "thiserror 2.0.21",
  "tl",
  "tokio",
  "tracing",
  "utoipa",
+]
+
+[[package]]
+name = "docbox-processing-test-supports"
+version = "0.1.0"
+dependencies = [
+ "docbox-processing",
+ "testcontainers",
 ]
 
 [[package]]
@@ -2198,6 +2238,8 @@ dependencies = [
  "aws-config",
  "chrono",
  "docbox-database",
+ "docbox-database-test-supports",
+ "docbox-search-test-supports",
  "docbox-secrets",
  "garde",
  "itertools 0.15.0",
@@ -2207,7 +2249,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_with",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -2216,17 +2257,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "docbox-search-test-supports"
+version = "0.1.0"
+dependencies = [
+ "docbox-database",
+ "docbox-database-test-supports",
+ "docbox-search",
+ "docbox-secrets",
+ "testcontainers",
+]
+
+[[package]]
 name = "docbox-secrets"
 version = "0.6.1"
 dependencies = [
  "aws-config",
  "aws-sdk-secretsmanager",
+ "docbox-secrets-test-supports",
  "serde",
  "serde_json",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "docbox-secrets-test-supports"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "docbox-secrets",
+ "testcontainers",
 ]
 
 [[package]]
@@ -2239,14 +2300,23 @@ dependencies = [
  "bytes",
  "bytes-utils",
  "chrono",
+ "docbox-storage-test-supports",
  "futures",
  "itertools 0.15.0",
  "reqwest",
  "serde",
- "testcontainers",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "docbox-storage-test-supports"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "docbox-storage",
+ "testcontainers",
 ]
 
 [[package]]

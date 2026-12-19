@@ -1,0 +1,21 @@
+[package]
+name = "docbox-management-test-supports"
+version = "0.1.0"
+edition = "2024"
+description = "Docbox management layer abstraction - testing supports"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+testcontainers.workspace = true
+serde_json.workspace = true
+
+docbox-management.workspace = true
+docbox-secrets-test-supports.workspace = true
+docbox-storage-test-supports.workspace = true
+docbox-database-test-supports.workspace = true
+docbox-search-test-supports.workspace = true
+docbox-processing-test-supports.workspace = true

@@ -8,12 +8,10 @@ use docbox_core::{
     },
 };
 use docbox_database::models::link::Link;
+use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_search::models::{SearchIndexType, SearchRequest};
+use docbox_search_test_supports::typesense::test_tenant_search;
 use uuid::Uuid;
-
-use crate::common::{database::test_tenant_db, tenant::test_tenant, typesense::test_tenant_search};
-
-mod common;
 
 /// Tests that a link name can be updated successfully
 #[tokio::test]

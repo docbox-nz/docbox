@@ -3,11 +3,8 @@ use docbox_database::create::{
     create_database, create_restricted_role, create_restricted_role_aws_iam, delete_database,
     delete_role, make_role_iam_only,
 };
+use docbox_database_test_supports::database::{TEST_DB_NAME, test_database_named, test_root_db};
 use sqlx::AssertSqlSafe;
-
-use crate::common::database::{TEST_DB_NAME, test_database_named, test_root_db};
-
-mod common;
 
 /// Tests that a database can be created
 #[tokio::test]

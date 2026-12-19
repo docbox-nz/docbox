@@ -5,11 +5,10 @@ use docbox_processing::{
     email::{EmailEntity, EmailMetadataDocument},
     process_file,
 };
+use docbox_processing_test_supports::{
+    test_office_convert_server_container, test_processing_layer,
+};
 use std::path::Path;
-
-use crate::common::processing::{test_office_convert_server_container, test_processing_layer};
-
-mod common;
 
 /// Test processing a email file
 #[tokio::test]

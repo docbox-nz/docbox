@@ -1,9 +1,5 @@
-use crate::common::{
-    tenant::test_tenant,
-    typesense::{test_search_factory, test_typesense_container},
-};
-
-mod common;
+use docbox_database_test_supports::test_tenant;
+use docbox_search_test_supports::typesense::{test_search_factory, test_typesense_container};
 
 /// Tests that a typesense search index can be created
 #[tokio::test]

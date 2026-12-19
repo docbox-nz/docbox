@@ -2,10 +2,7 @@ use chrono::{Days, Utc};
 use docbox_database::models::link_resolved_metadata::{
     CreateLinkResolvedMetadata, LinkResolvedMetadata, StoredResolvedWebsiteMetadata,
 };
-
-use crate::common::database::test_tenant_db;
-
-mod common;
+use docbox_database_test_supports::database::test_tenant_db;
 
 /// Tests that resolved link metadata can be created and retrieved
 #[tokio::test]

@@ -33,5 +33,5 @@ aws-sdk-secretsmanager = { version = "1.132.0", default-features = false, featur
 ] }
 
 [dev-dependencies]
-testcontainers = { workspace = true, features = ["http_wait"] }
 tokio = { workspace = true, features = ["full"] }
+docbox-secrets-test-supports.workspace = true

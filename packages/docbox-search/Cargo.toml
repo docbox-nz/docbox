@@ -46,5 +46,6 @@ default-features = false
 features = ["rustls-tls", "aws-auth"]
 
 [dev-dependencies]
-testcontainers.workspace = true
 tokio = { workspace = true, features = ["macros"] }
+docbox-search-test-supports.workspace = true
+docbox-database-test-supports.workspace = true

@@ -1,12 +1,10 @@
-use crate::common::{database::test_tenant_db, make_test_document_box};
 use chrono::{Days, Utc};
 use docbox_database::models::presigned_upload_task::{
     CreatePresignedUploadTask, PresignedTaskStatus, PresignedUploadTask,
 };
+use docbox_database_test_supports::{database::test_tenant_db, make_test_document_box};
 use sqlx::types::Json;
 use uuid::Uuid;
-
-mod common;
 
 /// Tests a presigned upload task can be deleted
 #[tokio::test]
