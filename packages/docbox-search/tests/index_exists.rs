@@ -1,22 +1,44 @@
-use docbox_database_test_supports::test_tenant;
-use docbox_search_test_supports::typesense::{
-    test_typesense_container, test_typesense_search_factory,
+use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
+use docbox_search::TenantSearchIndex;
+use docbox_search_test_supports::{
+    database::database_search_test_harness, opensearch::opensearch_search_test_harness,
+    test_create_search_index, typesense::typesense_search_test_harness,
 };
 
-/// Tests that index_exists() reports the correct state for an index
+async fn test_assert_index_exists(
+    search: &TenantSearchIndex,
+    tenant: &Tenant,
+    pool: &DatabasePoolCache,
+) {
+    // Index should not exist before creation and migration
+    let index_exists = search.index_exists().await.unwrap();
+    assert!(!index_exists);
+
+    // Create the index
+    test_create_search_index(search, tenant, pool).await;
+
+    // Index should exist after creation and migration
+    let index_exists = search.index_exists().await.unwrap();
+    assert!(index_exists);
+}
+
+/// Tests that a typesense search index can be created
 #[tokio::test]
 async fn test_typesense_index_exists() {
-    let container = test_typesense_container().await;
-    let search = test_typesense_search_factory(&container).await;
-    let index = search.create_search_index(&test_tenant());
+    let (search, tenant, pool, _db_container, _s_c) = typesense_search_test_harness().await;
+    test_assert_index_exists(&search, &tenant, &pool).await;
+}
 
-    index.create_index().await.unwrap();
+/// Tests that a opensearch search index can be created
+#[tokio::test]
+async fn test_opensearch_index_exists() {
+    let (search, tenant, pool, _db_container, _s_c) = opensearch_search_test_harness().await;
+    test_assert_index_exists(&search, &tenant, &pool).await;
+}
 
-    let exists = index.index_exists().await.unwrap();
-    assert!(exists);
-
-    index.delete_index().await.unwrap();
-
-    let exists = index.index_exists().await.unwrap();
-    assert!(!exists);
+/// Tests that a database search index can be created
+#[tokio::test]
+async fn test_database_index_exists() {
+    let (search, tenant, pool, _db_container) = database_search_test_harness().await;
+    test_assert_index_exists(&search, &tenant, &pool).await;
 }
