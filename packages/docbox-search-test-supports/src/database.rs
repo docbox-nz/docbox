@@ -2,13 +2,16 @@ use std::sync::Arc;
 
 use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
 use docbox_database_test_supports::{
-    DatabaseContainer, create_test_tenant_full, database_pool::create_test_database_pool_cache,
-    init_test_root_database, test_database_container,
+    DatabaseContainer, create_test_tenant_full,
+    database_pool::{create_test_database_pool_cache, test_database_prepare},
+    test_database_container, test_tenant,
 };
 use docbox_search::{
     DatabaseSearchConfig, DatabaseSearchIndexFactory, SearchIndexFactory, TenantSearchIndex,
 };
 use docbox_secrets::memory::MemorySecretManager;
+
+use crate::test_apply_search_index_migrations;
 
 pub async fn test_tenant_database_prepare() -> (DatabaseContainer, Arc<DatabasePoolCache>) {
     let db_container: DatabaseContainer = test_database_container().await;
@@ -19,43 +22,38 @@ pub async fn test_tenant_database_prepare() -> (DatabaseContainer, Arc<DatabaseP
     (db_container, pool)
 }
 
-pub async fn test_database_search() -> (
-    SearchIndexFactory,
+pub fn test_database_search(pool: Arc<DatabasePoolCache>) -> SearchIndexFactory {
+    DatabaseSearchIndexFactory::from_config(pool, DatabaseSearchConfig::default())
+        .map(SearchIndexFactory::Database)
+        .unwrap()
+}
+
+/// Ensure [`docbox_database_test_supports::create_test_tenant_full`] is used to construct a real tenant and
+/// tenant database before using this
+pub async fn test_tenant_database_search(
+    pool: &DatabasePoolCache,
+    search: &SearchIndexFactory,
+    tenant: &Tenant,
+) -> TenantSearchIndex {
+    let search = search.create_search_index(tenant);
+    search.create_index().await.unwrap();
+    test_apply_search_index_migrations(pool, tenant, &search).await;
+    search
+}
+
+pub async fn database_search_test_harness() -> (
+    TenantSearchIndex,
+    Tenant,
     Arc<DatabasePoolCache>,
     DatabaseContainer,
 ) {
-    let (db_container, pool) = test_tenant_database_prepare().await;
+    let (pool, db_container) = test_database_prepare().await;
 
-    let root_db = pool.get_root_pool().await.unwrap();
-    init_test_root_database(&root_db).await;
+    let tenant = test_tenant();
+    let (tenant, _) = create_test_tenant_full(&pool, &tenant).await;
 
-    let search =
-        DatabaseSearchIndexFactory::from_config(pool.clone(), DatabaseSearchConfig::default())
-            .map(SearchIndexFactory::Database)
-            .unwrap();
-
-    (search, pool, db_container)
-}
-pub async fn test_tenant_database_search(
-    tenant: &Tenant,
-) -> (TenantSearchIndex, Arc<DatabasePoolCache>, DatabaseContainer) {
-    let (search, pool, db_container) = test_database_search().await;
-    let (tenant, tenant_db) = create_test_tenant_full(&pool, tenant).await;
+    let search = test_database_search(pool.clone());
     let search = search.create_search_index(&tenant);
 
-    {
-        let root_db = pool.get_root_pool().await.unwrap();
-        let mut root_trans = root_db.begin().await.unwrap();
-        let mut trans = tenant_db.begin().await.unwrap();
-
-        search
-            .apply_migrations(&tenant, &mut root_trans, &mut trans, None)
-            .await
-            .unwrap();
-
-        trans.commit().await.unwrap();
-        root_trans.commit().await.unwrap();
-    }
-
-    (search, pool, db_container)
+    (search, tenant, pool, db_container)
 }

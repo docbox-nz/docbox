@@ -1,5 +1,10 @@
+use std::{sync::Arc, time::Duration};
+
 use aws_config::{BehaviorVersion, Region, SdkConfig};
-use docbox_database::models::tenant::Tenant;
+use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
+use docbox_database_test_supports::{
+    DatabaseContainer, create_test_tenant_full, database_pool::test_database_prepare, test_tenant,
+};
 use docbox_search::{
     OpenSearchAuthentication, OpenSearchConfig, OpenSearchIndexFactory, SearchIndexFactory,
     TenantSearchIndex,
@@ -18,9 +23,12 @@ pub async fn test_opensearch_node_container() -> OpenSearchNodeContainer {
         GenericImage::new("opensearchproject/opensearch", "3.0.0")
             .with_exposed_port(9200.tcp())
             .with_wait_for(WaitFor::http(
-                HttpWaitStrategy::new("/")
-                    //
-                    .with_expected_status_code(200u16),
+                HttpWaitStrategy::new("/_cluster/health?wait_for_status=green")
+                    // Explicit port selection is required otherwise testcontainers
+                    // can use the 9600 performance analyzer port by mistake
+                    .with_port(9200.tcp())
+                    .with_expected_status_code(200u16)
+                    .with_poll_interval(Duration::from_millis(100)),
             ))
             .with_env_var("discovery.type", "single-node")
             .with_env_var("DISABLE_SECURITY_PLUGIN", "true")
@@ -68,4 +76,24 @@ pub async fn test_tenant_opensearch_search(
     search.create_index().await.unwrap();
 
     (search, search_container)
+}
+
+pub async fn opensearch_search_test_harness() -> (
+    TenantSearchIndex,
+    Tenant,
+    Arc<DatabasePoolCache>,
+    DatabaseContainer,
+    OpenSearchNodeContainer,
+) {
+    let (pool, db_container) = test_database_prepare().await;
+
+    let tenant = test_tenant();
+    let (tenant, _) = create_test_tenant_full(&pool, &tenant).await;
+
+    let search_container = test_opensearch_node_container().await;
+
+    let search = test_opensearch_search_factory(&search_container).await;
+    let search = search.create_search_index(&tenant);
+
+    (search, tenant, pool, db_container, search_container)
 }
