@@ -60,7 +60,7 @@ jobs:
               uses: actions/cache@v4
               with:
                   path: /tmp/.docker-cache
-                  key: docker-images-v2
+                  key: docker-images-v3
 
             # Load Docker images from cache (if present)
             - name: Load cached Docker images
