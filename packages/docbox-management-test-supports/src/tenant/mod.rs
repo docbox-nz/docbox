@@ -1,8 +1,79 @@
+use std::{any::Any, sync::Arc};
+
+use docbox_database_test_supports::{DatabaseContainer, test_root_database};
 use docbox_management::{
-    core::secrets::{Secret, SecretManager},
-    database::models::tenant::Tenant,
-    tenant::create_tenant::CreateTenantConfig,
+    core::{
+        search::SearchIndexFactory,
+        secrets::{Secret, SecretManager},
+        storage::StorageLayerFactory,
+    },
+    database::{DatabasePoolCache, models::tenant::Tenant},
+    tenant::create_tenant::{CreateTenantConfig, create_tenant},
 };
+
+use crate::database_provider::{TestDatabaseProvider, create_test_database_pool_cache};
+
+pub mod database;
+pub mod typesense;
+
+pub struct TestRunnerTenant {
+    /// Containers that need to be kept alive for the tests to run
+    containers: Vec<Box<dyn Any>>,
+
+    pub secrets: SecretManager,
+    pub storage: StorageLayerFactory,
+    pub search: SearchIndexFactory,
+    pub database: Arc<DatabasePoolCache>,
+    pub db_provider: TestDatabaseProvider,
+
+    pub tenant: Tenant,
+}
+
+impl TestRunnerTenant {
+    fn new(
+        secrets: SecretManager,
+        storage: StorageLayerFactory,
+        search: SearchIndexFactory,
+        database: Arc<DatabasePoolCache>,
+        db_provider: TestDatabaseProvider,
+
+        tenant: Tenant,
+    ) -> Self {
+        Self {
+            containers: Vec::new(),
+            secrets,
+            storage,
+            search,
+            database,
+            db_provider,
+            tenant,
+        }
+    }
+
+    fn add_container<T: Any>(&mut self, container: T) {
+        self.containers.push(Box::new(container));
+    }
+
+    async fn create(
+        secrets: SecretManager,
+        storage: StorageLayerFactory,
+        search: SearchIndexFactory,
+        db_container: Arc<DatabaseContainer>,
+        config: CreateTenantConfig,
+    ) -> Self {
+        let pool = create_test_database_pool_cache(&secrets, &db_container).await;
+        let db_provider = TestDatabaseProvider::new(db_container.clone());
+
+        // Root database must be initialized before creating
+        _ = test_root_database(&db_container).await;
+
+        let tenant = create_tenant(&db_provider, &search, &storage, &secrets, config)
+            .await
+            .unwrap();
+
+        Self::new(secrets, storage, search, pool, db_provider, tenant)
+    }
+}
 
 /// Asserts the tenant db record matches the config values
 pub fn assert_tenant_matches_config(tenant: &Tenant, config: &CreateTenantConfig) {
@@ -17,7 +88,10 @@ pub fn assert_tenant_matches_config(tenant: &Tenant, config: &CreateTenantConfig
 }
 
 /// Asserts that the secret manager contains the secret for the tenant and that the value matches
-async fn assert_tenant_db_user_secret_exists(secrets: &SecretManager, config: &CreateTenantConfig) {
+pub async fn assert_tenant_db_user_secret_exists(
+    secrets: &SecretManager,
+    config: &CreateTenantConfig,
+) {
     let secret = secrets
         .get_secret(config.db_secret_name.as_ref().unwrap())
         .await

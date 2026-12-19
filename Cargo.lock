@@ -2188,6 +2188,7 @@ dependencies = [
  "docbox-search-test-supports",
  "docbox-secrets-test-supports",
  "docbox-storage-test-supports",
+ "serde_json",
  "testcontainers",
 ]
 

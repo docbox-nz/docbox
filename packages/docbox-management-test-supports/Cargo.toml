@@ -11,7 +11,7 @@ readme.workspace = true
 
 [dependencies]
 testcontainers.workspace = true
-serde-json.workspace = true
+serde_json.workspace = true
 
 docbox-management.workspace = true
 docbox-secrets-test-supports.workspace = true

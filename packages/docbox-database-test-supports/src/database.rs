@@ -10,8 +10,8 @@ use testcontainers::{
 };
 
 pub const TEST_DB_NAME: &str = "docbox";
-const TEST_DB_USER: &str = "docbox";
-const TEST_DB_PASSWORD: &str = "docbox";
+pub const TEST_DB_USER: &str = "docbox";
+pub const TEST_DB_PASSWORD: &str = "docbox";
 
 pub struct DatabaseContainer(ContainerAsync<GenericImage>);
 

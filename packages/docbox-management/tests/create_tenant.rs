@@ -1,27 +1,16 @@
-use std::sync::Arc;
-
 use docbox_core::{
     database::{
-        DatabasePoolCache,
         create::{check_database_exists, check_database_role_exists},
-        models::tenant::Tenant,
         sqlx::types::uuid::uuid,
     },
-    search::{DatabaseSearchConfig, DatabaseSearchIndexFactory},
-    secrets::SecretManager,
     tenant::tenant_options_ext::TenantOptionsExt,
 };
-use docbox_database_test_supports::{
-    test_database_container, test_database_pool_config, test_root_database,
+use docbox_management::tenant::create_tenant::CreateTenantConfig;
+use docbox_management_test_supports::tenant::{
+    TestRunnerTenant, assert_tenant_db_user_secret_exists, assert_tenant_matches_config,
+    database::create_docbox_postgres_search_tenant,
+    typesense::create_docbox_typesense_search_tenant,
 };
-use docbox_management::tenant::create_tenant::{CreateTenantConfig, create_tenant};
-use docbox_search_test_supports::typesense::{test_search_factory, test_typesense_container};
-use docbox_secrets_test_supports::aws::{
-    test_aws_secrets_manager_client, test_loker_container, test_sdk_config,
-};
-use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
-
-use docbox_management_test_supports::database_provider::TestDatabaseProvider;
 
 /// Tests creating a tenant using a opensearch search backend
 #[tokio::test]
@@ -47,65 +36,8 @@ async fn test_create_tenant_typesense() {
         event_queue_url: None,
     };
 
-    let secrets_container = test_loker_container().await;
-    let secrets = test_aws_secrets_manager_client(&secrets_container).await;
-
-    let storage = test_rustfs_container().await;
-    let storage_factory = test_storage_factory(&storage).await;
-
-    let search_container = test_typesense_container().await;
-    let search_factory = test_search_factory(&search_container).await;
-
-    let db_container = test_database_container().await;
-    let root_db = test_root_database(&db_container).await;
-
-    let db_provider = TestDatabaseProvider {
-        container: db_container,
-    };
-
-    let tenant = create_tenant(
-        &db_provider,
-        &search_factory,
-        &storage_factory,
-        &secrets,
-        config.clone(),
-    )
-    .await
-    .unwrap();
-
-    // Check the created tenant matches
-    assert_tenant_matches_config(&tenant, &config);
-
-    // Check the tenant db exists
-    let db_exists = check_database_exists(&root_db, &config.db_name)
-        .await
-        .unwrap();
-    assert!(db_exists);
-
-    // Check tenant db role exists
-    let role_exists = check_database_role_exists(&root_db, &config.db_role_name)
-        .await
-        .unwrap();
-    assert!(role_exists);
-
-    // Check user secret exists
-    assert_tenant_db_user_secret_exists(&secrets, &config).await;
-
-    // Check storage bucket exists
-    let bucket_exists = storage_factory
-        .create_layer(tenant.storage_layer_options())
-        .bucket_exists()
-        .await
-        .unwrap();
-    assert!(bucket_exists);
-
-    // Check search index exists
-    let search_exists = search_factory
-        .create_search_index(&tenant)
-        .index_exists()
-        .await
-        .unwrap();
-    assert!(search_exists);
+    let test_tenant = create_docbox_typesense_search_tenant(config.clone()).await;
+    test_tenant_creation(&test_tenant, &config).await;
 }
 
 /// Tests creating a tenant using a database search backend
@@ -126,53 +58,17 @@ async fn test_create_tenant_database() {
         event_queue_url: None,
     };
 
-    let root_secret_name = "test-root-password".to_string();
+    let test_tenant = create_docbox_postgres_search_tenant(config.clone()).await;
+    test_tenant_creation(&test_tenant, &config).await;
+}
 
-    let secrets_container = test_loker_container().await;
-    let secrets = test_aws_secrets_manager_client(&secrets_container).await;
-
-    secrets
-        .set_secret(
-            &root_secret_name,
-            "{\"username\":\"docbox\",\"password\":\"docbox\"}",
-        )
-        .await
-        .unwrap();
-
-    let storage = test_rustfs_container().await;
-    let storage_factory = test_storage_factory(&storage).await;
-
-    let db_container = test_database_container().await;
-    let root_db = test_root_database(&db_container).await;
-
-    let aws_config = test_sdk_config();
-    let pool = DatabasePoolCache::from_config(
-        aws_config,
-        test_database_pool_config(&db_container, root_secret_name).await,
-        secrets.clone(),
-    );
-
-    let search_factory =
-        DatabaseSearchIndexFactory::from_config(Arc::new(pool), DatabaseSearchConfig::default())
-            .unwrap();
-    let search_factory = docbox_core::search::SearchIndexFactory::Database(search_factory);
-
-    let db_provider = TestDatabaseProvider {
-        container: db_container,
-    };
-
-    let tenant = create_tenant(
-        &db_provider,
-        &search_factory,
-        &storage_factory,
-        &secrets,
-        config.clone(),
-    )
-    .await
-    .unwrap();
+/// Checks tenant creation succeeds and individual factories work
+async fn test_tenant_creation(test_tenant: &TestRunnerTenant, config: &CreateTenantConfig) {
+    let tenant = &test_tenant.tenant;
+    let root_db = test_tenant.database.get_root_pool().await.unwrap();
 
     // Check the created tenant matches
-    assert_tenant_matches_config(&tenant, &config);
+    assert_tenant_matches_config(tenant, config);
 
     // Check the tenant db exists
     let db_exists = check_database_exists(&root_db, &config.db_name)
@@ -187,10 +83,11 @@ async fn test_create_tenant_database() {
     assert!(role_exists);
 
     // Check user secret exists
-    assert_tenant_db_user_secret_exists(&secrets, &config).await;
+    assert_tenant_db_user_secret_exists(&test_tenant.secrets, config).await;
 
     // Check storage bucket exists
-    let bucket_exists = storage_factory
+    let bucket_exists = test_tenant
+        .storage
         .create_layer(tenant.storage_layer_options())
         .bucket_exists()
         .await
@@ -198,11 +95,11 @@ async fn test_create_tenant_database() {
     assert!(bucket_exists);
 
     // Check search index exists
-    // (Database search is a special case, this always returns false)
-    let search_exists = search_factory
-        .create_search_index(&tenant)
+    let search_exists = test_tenant
+        .search
+        .create_search_index(tenant)
         .index_exists()
         .await
         .unwrap();
-    assert!(!search_exists);
+    assert!(search_exists);
 }
