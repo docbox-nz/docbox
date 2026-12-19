@@ -1,3 +1,10 @@
+//! # Opensearch
+//!
+//! ## Environment Variables
+//!
+//! * `DOCBOX_OPENSEARCH_URL` - URL for the opensearch server
+//! * `DOCBOX_OPENSEARCH_USE_PROXY` - Whether to use the system proxy when talking to the server
+
 use crate::SearchError;
 use crate::models::FileSearchRequest;
 use crate::opensearch::models::{OsSearchIndexData, OsUpdateSearchIndexData, SearchResponse};
@@ -20,7 +27,6 @@ use opensearch::indices::IndicesGetParts;
 use opensearch::{
     DeleteByQueryParts, OpenSearch, SearchParts,
     http::{
-        Url,
         request::JsonBody,
         transport::{SingleNodeConnectionPool, TransportBuilder},
     },
@@ -37,10 +43,40 @@ pub use error::{OpenSearchIndexFactoryError, OpenSearchSearchError};
 pub mod error;
 mod models;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Default, Clone, Deserialize, Serialize)]
 pub struct OpenSearchConfig {
     /// URL of the OpenSearch server
     pub url: String,
+
+    /// Whether to use the default system proxy when
+    /// making requests
+    ///
+    /// Default: false
+    #[serde(default)]
+    pub use_proxy: bool,
+
+    /// Whether to disable certificate verification. This is required
+    /// for testing environments. Should not be used in production
+    /// as connecting without verification is insecure
+    ///
+    /// Default: false
+    #[serde(default)]
+    pub disable_certificate_validation: bool,
+
+    /// Authentication method
+    #[serde(default)]
+    pub authentication: OpenSearchAuthentication,
+}
+
+#[derive(Debug, Default, Clone, Deserialize, Serialize)]
+#[serde(tag = "type")]
+pub enum OpenSearchAuthentication {
+    // Use the AWS signature authentication
+    #[default]
+    Aws,
+
+    /// Unauthenticated for testing only
+    None,
 }
 
 impl OpenSearchConfig {
@@ -48,7 +84,43 @@ impl OpenSearchConfig {
         let url = std::env::var("OPENSEARCH_URL")
             .or(std::env::var("DOCBOX_OPENSEARCH_URL"))
             .map_err(|_| OpenSearchIndexFactoryError::MissingUrl)?;
-        Ok(Self { url })
+
+        let use_proxy = match std::env::var("DOCBOX_OPENSEARCH_USE_PROXY") {
+            Ok(value) => match value.parse::<bool>() {
+                Ok(value) => value,
+                Err(error) => {
+                    tracing::error!(
+                        ?error,
+                        "invalid DOCBOX_OPENSEARCH_USE_PROXY environment variable, defaulting to false"
+                    );
+                    false
+                }
+            },
+            Err(_) => false,
+        };
+
+        let disable_certificate_validation = match std::env::var(
+            "DOCBOX_OPENSEARCH_DISABLE_CERTIFICATE_VALIDATION",
+        ) {
+            Ok(value) => match value.parse::<bool>() {
+                Ok(value) => value,
+                Err(error) => {
+                    tracing::error!(
+                        ?error,
+                        "invalid DOCBOX_OPENSEARCH_DISABLE_CERTIFICATE_VALIDATION environment variable, defaulting to false"
+                    );
+                    false
+                }
+            },
+            Err(_) => false,
+        };
+
+        Ok(Self {
+            url,
+            use_proxy,
+            disable_certificate_validation,
+            authentication: OpenSearchAuthentication::Aws,
+        })
     }
 }
 
@@ -62,11 +134,7 @@ impl OpenSearchIndexFactory {
         aws_config: &SdkConfig,
         config: OpenSearchConfig,
     ) -> Result<Self, OpenSearchIndexFactoryError> {
-        let url = reqwest::Url::parse(&config.url).map_err(|error| {
-            tracing::error!(?error, "failed to parse opensearch url");
-            OpenSearchIndexFactoryError::InvalidUrl
-        })?;
-        let client = create_open_search(aws_config, url)?;
+        let client = create_open_search(aws_config, config)?;
         Ok(Self { client })
     }
 
@@ -94,59 +162,44 @@ impl TenantSearchIndexName {
     }
 }
 
-/// Create instance of [OpenSearch] from the environment
 pub fn create_open_search(
     aws_config: &SdkConfig,
-    url: Url,
+    config: OpenSearchConfig,
 ) -> Result<OpenSearch, OpenSearchIndexFactoryError> {
-    if cfg!(debug_assertions) {
-        create_open_search_dev(url)
-    } else {
-        create_open_search_prod(aws_config, url)
+    let url = reqwest::Url::parse(&config.url).map_err(|error| {
+        tracing::error!(?error, "failed to parse opensearch url");
+        OpenSearchIndexFactoryError::InvalidUrl
+    })?;
+
+    let connection_pool = SingleNodeConnectionPool::new(url);
+    let mut transport_builder = TransportBuilder::new(connection_pool);
+
+    if !config.use_proxy {
+        transport_builder = transport_builder.disable_proxy();
     }
-}
 
-/// Create instance of [OpenSearch] from the environment
-pub fn create_open_search_dev(url: Url) -> Result<OpenSearch, OpenSearchIndexFactoryError> {
-    let conn_pool = SingleNodeConnectionPool::new(url);
+    if config.disable_certificate_validation {
+        transport_builder =
+            transport_builder.cert_validation(opensearch::cert::CertificateValidation::None);
+    }
 
-    let transport = TransportBuilder::new(conn_pool)
-        // We don't want open search trying to access the index through our proxy. It has a direct route
-        .disable_proxy()
-        // Disable certificate validation for local development
-        .cert_validation(opensearch::cert::CertificateValidation::None)
-        .build()
-        .map_err(|error| {
-            tracing::error!(?error, "failed to build opensearch transport");
-            OpenSearchIndexFactoryError::BuildTransport
-        })?;
+    match config.authentication {
+        OpenSearchAuthentication::Aws => {
+            let credentials: opensearch::auth::Credentials =
+                aws_config.clone().try_into().map_err(|error| {
+                    tracing::error!(?error, "failed to create opensearch transport auth config");
+                    OpenSearchIndexFactoryError::CreateAuthConfig
+                })?;
 
-    let open_search = OpenSearch::new(transport);
+            transport_builder = transport_builder.auth(credentials).service_name("es");
+        }
+        OpenSearchAuthentication::None => {}
+    };
 
-    Ok(open_search)
-}
-
-/// Create instance of [OpenSearch] from the environment
-pub fn create_open_search_prod(
-    aws_config: &SdkConfig,
-    url: Url,
-) -> Result<OpenSearch, OpenSearchIndexFactoryError> {
-    // Setup opensearch connection pool
-    let conn_pool = SingleNodeConnectionPool::new(url);
-
-    let transport = TransportBuilder::new(conn_pool)
-        // We don't want open search trying to access the index through our proxy. It has a direct route
-        .disable_proxy()
-        .auth(aws_config.clone().try_into().map_err(|error| {
-            tracing::error!(?error, "failed to create opensearch transport auth config");
-            OpenSearchIndexFactoryError::CreateAuthConfig
-        })?)
-        .service_name("es")
-        .build()
-        .map_err(|error| {
-            tracing::error!(?error, "failed to build opensearch transport");
-            OpenSearchIndexFactoryError::BuildTransport
-        })?;
+    let transport = transport_builder.build().map_err(|error| {
+        tracing::error!(?error, "failed to build opensearch transport");
+        OpenSearchIndexFactoryError::BuildTransport
+    })?;
 
     let open_search = OpenSearch::new(transport);
 

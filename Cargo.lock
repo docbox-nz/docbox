@@ -2115,6 +2115,9 @@ name = "docbox-database-test-supports"
 version = "0.1.0"
 dependencies = [
  "docbox-database",
+ "docbox-secrets",
+ "docbox-secrets-test-supports",
+ "serde_json",
  "testcontainers",
  "uuid",
 ]
@@ -2260,10 +2263,12 @@ dependencies = [
 name = "docbox-search-test-supports"
 version = "0.1.0"
 dependencies = [
+ "aws-config",
  "docbox-database",
  "docbox-database-test-supports",
  "docbox-search",
  "docbox-secrets",
+ "reqwest",
  "testcontainers",
 ]
 

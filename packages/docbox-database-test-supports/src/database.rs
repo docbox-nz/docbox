@@ -1,5 +1,9 @@
-use docbox_database::DatabasePoolCacheConfig;
-use docbox_database::migrations::{apply_root_migrations, initialize_root_migrations};
+use docbox_database::create::create_database;
+use docbox_database::migrations::{
+    apply_root_migrations, apply_tenant_migrations, initialize_root_migrations,
+};
+use docbox_database::models::tenant::Tenant;
+use docbox_database::{DatabasePoolCache, DatabasePoolCacheConfig};
 use docbox_database::{
     DbPool, PgConnectOptions, PgPoolOptions, migrations::force_apply_tenant_migrations,
 };
@@ -82,6 +86,35 @@ pub async fn test_tenant_database(container: &DatabaseContainer) -> DbPool {
     db
 }
 
+/// The same as test_tenant_database except it ensures the root database is setup
+/// and applies the migrations onto the root database as well as creating the tenant
+/// within the root database, required by some more comprehensive tests
+pub async fn test_create_tenant_database(db: &DatabasePoolCache, tenant: &Tenant) -> DbPool {
+    // Construct the tenant database
+    let root_db = db.get_root_pool().await.unwrap();
+    create_database(&root_db, &tenant.db_name).await.unwrap();
+
+    // Connect to and migrate the tenant database
+    let tenant_db = db.get_tenant_pool(tenant).await.unwrap();
+    let mut root_trans = root_db.begin().await.unwrap();
+    let mut trans = tenant_db.begin().await.unwrap();
+    apply_tenant_migrations(&mut root_trans, &mut trans, tenant, None)
+        .await
+        .unwrap();
+    trans.commit().await.unwrap();
+    root_trans.commit().await.unwrap();
+
+    tenant_db
+}
+
+/// Initializes the root database within the provided db
+pub async fn init_test_root_database(db: &DbPool) {
+    initialize_root_migrations(db).await.unwrap();
+    let mut trans = db.begin().await.unwrap();
+    apply_root_migrations(&mut trans, None).await.unwrap();
+    trans.commit().await.unwrap();
+}
+
 /// Testing utility to create and setup a database for the root to use in tests that
 /// require database access
 ///
@@ -89,12 +122,7 @@ pub async fn test_tenant_database(container: &DatabaseContainer) -> DbPool {
 /// container that will be used
 pub async fn test_root_database(container: &DatabaseContainer) -> DbPool {
     let db = test_database(container).await;
-
-    initialize_root_migrations(&db).await.unwrap();
-
-    let mut trans = db.begin().await.unwrap();
-    apply_root_migrations(&mut trans, None).await.unwrap();
-    trans.commit().await.unwrap();
+    init_test_root_database(&db).await;
     db
 }
 

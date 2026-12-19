@@ -21,7 +21,13 @@ use thiserror::Error;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OfficeConvertServerConfig {
+    /// Addresses of the convert servers to use
     pub addresses: Vec<String>,
+
+    /// Whether to use the default system proxy when
+    /// making requests
+    ///
+    /// Default: false
     pub use_proxy: bool,
 }
 

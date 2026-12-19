@@ -440,6 +440,10 @@ impl DatabasePoolCache {
         }
     }
 
+    pub fn secrets_manager(&self) -> &SecretManager {
+        &self.secrets_manager
+    }
+
     /// Request a database pool for the root database
     pub async fn get_root_pool(&self) -> Result<PgPool, DbConnectErr> {
         match (self.root_secret_name.as_ref(), self.root_iam) {

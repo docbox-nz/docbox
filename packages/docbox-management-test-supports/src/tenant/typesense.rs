@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use docbox_database_test_supports::test_database_container;
 use docbox_management::tenant::create_tenant::CreateTenantConfig;
-use docbox_search_test_supports::typesense::{test_search_factory, test_typesense_container};
+use docbox_search_test_supports::typesense::{
+    test_typesense_container, test_typesense_search_factory,
+};
 use docbox_secrets_test_supports::aws::{test_aws_secrets_manager_client, test_loker_container};
 use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 
@@ -23,7 +25,7 @@ pub async fn create_docbox_typesense_search_tenant(config: CreateTenantConfig) -
     let db_container = Arc::new(test_database_container().await);
 
     let search_container = test_typesense_container().await;
-    let search = test_search_factory(&search_container).await;
+    let search = test_typesense_search_factory(&search_container).await;
 
     let mut test_tenant =
         TestRunnerTenant::create(secrets, storage, search, db_container.clone(), config).await;

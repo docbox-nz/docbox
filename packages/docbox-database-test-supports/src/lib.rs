@@ -1,20 +1,24 @@
 use docbox_database::{
-    DbPool,
+    DatabasePoolCache, DbPool,
     models::{
         document_box::DocumentBox,
         file::{CreateFile, File},
         folder::{CreateFolder, Folder},
         link::{CreateLink, Link},
+        tenant::CreateTenant,
         user::User,
     },
 };
 use uuid::Uuid;
 
 pub mod database;
+pub mod database_pool;
 
 pub use database::*;
 
 use docbox_database::models::tenant::Tenant;
+
+use crate::database_pool::create_database_secret;
 
 /// Create a mock tenant for testing
 pub fn test_tenant() -> Tenant {
@@ -29,6 +33,44 @@ pub fn test_tenant() -> Tenant {
         env: "Development".to_string(),
         event_queue_url: None,
     }
+}
+
+/// Creates a proper test database tenant from the `pool` and mock `tenant`, creates a new
+/// real database for the inserts the tenant into the root database data then
+/// creates and sets up database for the tenant
+pub async fn create_test_tenant_full(
+    pool: &DatabasePoolCache,
+    tenant: &Tenant,
+) -> (Tenant, DbPool) {
+    let root_db = pool.get_root_pool().await.unwrap();
+    let tenant = Tenant::create(
+        &root_db,
+        CreateTenant {
+            id: tenant.id,
+            name: tenant.name.clone(),
+            db_name: tenant.db_name.clone(),
+            db_secret_name: tenant.db_secret_name.clone(),
+            db_iam_user_name: tenant.db_iam_user_name.clone(),
+            s3_name: tenant.s3_name.clone(),
+            os_index_name: tenant.os_index_name.clone(),
+            env: tenant.env.clone(),
+            event_queue_url: tenant.event_queue_url.clone(),
+        },
+    )
+    .await
+    .unwrap();
+
+    // Create the secret for the tenant to connect with in the pool secrets
+    create_database_secret(
+        pool.secrets_manager(),
+        tenant.db_secret_name.as_ref().unwrap(),
+        TEST_DB_USER,
+        TEST_DB_PASSWORD,
+    )
+    .await;
+
+    let tenant_db = test_create_tenant_database(pool, &tenant).await;
+    (tenant, tenant_db)
 }
 
 /// Make a test document box (and root folder) for test case with an

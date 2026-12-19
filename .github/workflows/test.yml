@@ -60,7 +60,7 @@ jobs:
               uses: actions/cache@v4
               with:
                   path: /tmp/.docker-cache
-                  key: docker-images-v3
+                  key: docker-images-v4
 
             # Load Docker images from cache (if present)
             - name: Load cached Docker images
@@ -70,6 +70,8 @@ jobs:
                   docker load -i /tmp/.docker-cache/typesense.tar
                   docker load -i /tmp/.docker-cache/rustfs.tar
                   docker load -i /tmp/.docker-cache/office-convert-server.tar
+                  docker load -i /tmp/.docker-cache/loker.tar
+                  docker load -i /tmp/.docker-cache/opensearch.tar
 
             # Pull and save Docker images if not in cache
             - name: Pull and save Docker images
@@ -91,6 +93,9 @@ jobs:
 
                   docker pull jacobtread/loker:0.2.3
                   docker save jacobtread/loker:0.2.3 -o /tmp/.docker-cache/loker.tar
+
+                  docker pull opensearchproject/opensearch:3.0.0
+                  docker save opensearchproject/opensearch:3.0.0 -o /tmp/.docker-cache/opensearch.tar
 
             # Setup rust for building the service
             - name: Set up Rust

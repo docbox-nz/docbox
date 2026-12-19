@@ -5,7 +5,7 @@ use docbox_core::{
 };
 use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_search::models::{SearchIndexType, SearchRequest};
-use docbox_search_test_supports::typesense::test_tenant_search;
+use docbox_search_test_supports::typesense::test_tenant_typesense_search;
 
 /// Tests that a link can be created successfully
 #[tokio::test]
@@ -13,7 +13,7 @@ async fn test_create_link_success() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
 
     let (events, mut events_rx) = MpscEventPublisher::new();
     let events = TenantEventPublisher::Mpsc(events);
