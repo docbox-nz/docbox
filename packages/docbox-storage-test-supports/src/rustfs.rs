@@ -16,7 +16,7 @@ pub struct RustFsContainer(ContainerAsync<GenericImage>);
 /// Create a new [RustFS](https://rustfs.com) container for testing
 pub async fn test_rustfs_container() -> RustFsContainer {
     RustFsContainer(
-        GenericImage::new("rustfs/rustfs", "latest")
+        GenericImage::new("rustfs/rustfs", "1.1.0")
             .with_exposed_port(9000.tcp())
             .with_wait_for(WaitFor::http(
                 HttpWaitStrategy::new("/health/ready")

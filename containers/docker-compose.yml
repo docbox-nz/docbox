@@ -39,7 +39,7 @@ services:
 
     # Storage (ARN = arn:rustfs:sqs:us-east-1:primary:webhook)
     storage:
-        image: rustfs/rustfs:latest
+        image: rustfs/rustfs:1.1.0
         container_name: docbox-storage
         ports:
             - 8109:9000
