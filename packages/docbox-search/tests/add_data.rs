@@ -80,7 +80,7 @@ async fn test_assert_add_data(
         ..Default::default()
     };
     let results = search
-        .search_index_file(&"test".to_string(), file.id, file_search_request)
+        .search_index_file(&document_box.scope, file.id, file_search_request)
         .await
         .unwrap();
     assert_eq!(results.total_hits, 2);
