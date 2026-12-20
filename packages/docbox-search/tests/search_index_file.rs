@@ -59,7 +59,7 @@ async fn test_assert_search_index_file(
 
     // Search for a match that won't match
     let file_search_request = FileSearchRequest {
-        query: Some("unknown content thats not present".to_string()),
+        query: Some("unknown thing thats not present".to_string()),
         ..Default::default()
     };
     let results = search

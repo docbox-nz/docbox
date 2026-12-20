@@ -87,7 +87,7 @@ async fn test_assert_search_index(
 
     // Search for a file that wont match
     let search_request = SearchRequest {
-        query: Some("some unknown content that won't match ever".to_string()),
+        query: Some("some unknown thing that won't match ever".to_string()),
         include_name: true,
         include_content: true,
         ..Default::default()
