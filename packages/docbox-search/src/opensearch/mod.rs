@@ -7,7 +7,9 @@
 
 use crate::SearchError;
 use crate::models::FileSearchRequest;
-use crate::opensearch::models::{OsSearchIndexData, OsUpdateSearchIndexData, SearchResponse};
+use crate::opensearch::models::{
+    BulkIndexEntry, BulkUpdateEntry, OsSearchIndexData, OsUpdateSearchIndexData, SearchResponse,
+};
 
 use super::models::{FlattenedItemResult, PageResult, SearchScore};
 use super::{
@@ -230,7 +232,13 @@ impl SearchIndex for OpenSearchIndex {
                         "analyzer": {
                             "edge_ngram_analyzer": {
                                 "type": "custom",
-                                "tokenizer": "edge_ngram_tokenizer"
+                                "tokenizer": "edge_ngram_tokenizer",
+                                "filter": ["lowercase"]
+                            },
+                            "search_analyzer": {
+                                "type": "custom",
+                                "tokenizer": "standard",
+                                "filter": ["lowercase"]
                             }
                         }
                     }
@@ -244,7 +252,11 @@ impl SearchIndex for OpenSearchIndex {
                         // Mime type for files
                         "mime": { "type": "keyword" },
                         // Full text file/folder/link name search
-                        "name" : { "type" : "text", "analyzer": "edge_ngram_analyzer" },
+                        "name" : {
+                            "type": "text",
+                            "analyzer": "edge_ngram_analyzer",
+                            "search_analyzer": "search_analyzer"
+                        },
                         // Full text file/link value content search
                         "content" : { "type" : "text" },
                         // Created at date search
@@ -405,16 +417,13 @@ impl SearchIndex for OpenSearchIndex {
         query: SearchRequest,
         folder_children: Option<Vec<FolderId>>,
     ) -> Result<SearchResults, SearchError> {
-        let offset = query.offset;
         let query = create_opensearch_query(query, scope, folder_children);
-
         tracing::debug!(%query, "searching with query");
 
         // Search for field in content
         let response = self
             .client
             .search(SearchParts::Index(&[&self.search_index.0]))
-            .from(offset.unwrap_or(0) as i64)
             .body(query)
             .send()
             .await
@@ -488,10 +497,10 @@ impl SearchIndex for OpenSearchIndex {
     }
 
     async fn add_data(&self, data: Vec<SearchIndexData>) -> Result<(), SearchError> {
-        let mapped_data: Vec<JsonBody<OsSearchIndexData>> = data
+        let mapped_data: Vec<JsonBody<BulkIndexEntry>> = data
             .into_iter()
-            .map(|data| {
-                JsonBody::new(OsSearchIndexData {
+            .flat_map(|data| {
+                let data = Box::new(OsSearchIndexData {
                     ty: data.ty,
                     folder_id: data.folder_id,
                     document_box: data.document_box,
@@ -502,8 +511,11 @@ impl SearchIndex for OpenSearchIndex {
                     created_at: data.created_at.to_rfc3339(),
                     created_by: data.created_by,
                     pages: data.pages,
-                })
+                });
+
+                [BulkIndexEntry::Index {}, BulkIndexEntry::Document { data }]
             })
+            .map(JsonBody::new)
             .collect();
 
         // Index a file
@@ -518,7 +530,6 @@ impl SearchIndex for OpenSearchIndex {
                 tracing::error!(?error, "failed to bulk add data");
                 OpenSearchSearchError::AddData
             })?;
-
         let status_code = result.status_code();
 
         let response = result.text().await.map_err(|error| {
@@ -553,23 +564,6 @@ impl SearchIndex for OpenSearchIndex {
         // Nothing to update
         if items.is_empty() {
             return Ok(());
-        }
-
-        /// Structure for creating bulk update "update" or "doc" entries for serialization
-        #[derive(Serialize)]
-        enum BulkUpdateEntry<'a> {
-            /// Update query
-            #[serde(rename = "update")]
-            Update {
-                /// ID of the document to update
-                _id: String,
-            },
-            /// Data to update the document with
-            #[serde(rename = "doc")]
-            Document {
-                #[serde(flatten)]
-                data: &'a OsUpdateSearchIndexData,
-            },
         }
 
         // Create the updates
@@ -709,6 +703,30 @@ impl OpenSearchIndex {
 
         Ok(response.hits.hits.into_iter().map(|hit| hit._id).collect())
     }
+
+    /// For use within tests, performs a refresh on the search index so that
+    /// indexed data is available immediately for test assertions
+    pub async fn refresh_and_wait(&self) -> Result<(), OpenSearchSearchError> {
+        let response = self
+            .client
+            .indices()
+            .refresh(opensearch::indices::IndicesRefreshParts::Index(&[&self
+                .search_index
+                .0]))
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::error!(?error, "failed to search index file");
+                OpenSearchSearchError::SearchIndex
+            })?;
+
+        let _response: serde_json::Value = response.json().await.map_err(|error| {
+            tracing::error!(?error, "failed to get file search response");
+            OpenSearchSearchError::SearchIndex
+        })?;
+
+        Ok(())
+    }
 }
 
 /// Updates data within the search index
@@ -741,12 +759,11 @@ pub fn create_opensearch_query(
         if req.include_name {
             // Match name of documents
             should.push(json!({
-                "term": {
+                "match": {
                     "name": {
-                        "value": query,
+                        "query": query,
                         "boost": 2,
                         "_name": "name_match_exact",
-                        "case_insensitive": true
                     }
                 }
             }));
@@ -898,12 +915,8 @@ pub fn create_opensearch_file_query(
         "query": {
             "bool": {
                 "filter": [
-                    {
-                        "term": { "document_box": scope }
-                    },
-                    {
-                        "term": { "item_id": file_id }
-                    }
+                    { "term": { "document_box": scope } },
+                    { "term": { "item_id": file_id } }
                 ],
                 "should": [
                     {

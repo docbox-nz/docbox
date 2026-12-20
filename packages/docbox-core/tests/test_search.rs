@@ -20,7 +20,7 @@ use tokio::time::Instant;
 use uuid::{Uuid, uuid};
 
 use docbox_search_test_supports::{
-    database::test_tenant_database_search, typesense::test_tenant_typesense_search,
+    database::database_search_test_harness, typesense::test_tenant_typesense_search,
 };
 use fake::{Fake, faker::lorem::zh_tw::Words};
 use futures::{StreamExt, stream::FuturesUnordered};
@@ -119,8 +119,7 @@ async fn seed_index_data(
 
 #[tokio::test]
 async fn test_search() {
-    let tenant = test_tenant();
-    let (search, pool, _db_container) = test_tenant_database_search(&tenant).await;
+    let (search, tenant, pool, _db_container) = database_search_test_harness().await;
     let tenant_db = pool.get_tenant_pool(&tenant).await.unwrap();
 
     let scope = "test".to_string();
@@ -160,6 +159,12 @@ async fn test_search() {
     File::create(&tenant_db, create_file).await.unwrap();
     search.add_data(vec![data]).await.unwrap();
 
+    // Open search requires a refresh before we can see the new data
+    // we force one immediately for the test so we can see the results
+    if let TenantSearchIndex::OpenSearch(search) = &search {
+        search.refresh_and_wait().await.unwrap();
+    }
+
     let results = search
         .search_index(
             &["test".to_string()],
@@ -192,8 +197,7 @@ async fn test_search() {
 #[tokio::test]
 #[ignore = "Benchmarking test for search performance"]
 async fn test_search_database() {
-    let tenant = test_tenant();
-    let (search, pool, _db_container) = test_tenant_database_search(&tenant).await;
+    let (search, tenant, pool, _db_container) = database_search_test_harness().await;
     let tenant_db = pool.get_tenant_pool(&tenant).await.unwrap();
 
     println!("finished initialize");

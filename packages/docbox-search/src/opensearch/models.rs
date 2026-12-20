@@ -108,3 +108,33 @@ pub struct PagesHighlight {
     #[serde(rename = "pages.content")]
     pub content: Vec<String>,
 }
+
+#[derive(Serialize)]
+pub enum BulkIndexEntry {
+    /// Index metadata item
+    #[serde(rename = "index")]
+    Index {},
+    /// Data to update the document with
+    #[serde(untagged)]
+    Document {
+        #[serde(flatten)]
+        data: Box<OsSearchIndexData>,
+    },
+}
+
+/// Structure for creating bulk update "update" or "doc" entries for serialization
+#[derive(Serialize)]
+pub enum BulkUpdateEntry<'a> {
+    /// Update query
+    #[serde(rename = "update")]
+    Update {
+        /// ID of the document to update
+        _id: String,
+    },
+    /// Data to update the document with
+    #[serde(rename = "doc")]
+    Document {
+        #[serde(flatten)]
+        data: &'a OsUpdateSearchIndexData,
+    },
+}
