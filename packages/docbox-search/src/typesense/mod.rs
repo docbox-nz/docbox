@@ -469,7 +469,7 @@ impl SearchIndex for TypesenseIndex {
                         let group_score = group
                             .hits
                             .iter()
-                            .map(|hit| hit.text_match)
+                            .filter_map(|hit| hit.text_match)
                             .max()
                             .unwrap_or_default();
 
@@ -728,7 +728,7 @@ impl TypesenseIndex {
             .header("x-typesense-api-key", api_key)
             .query(&[(
                 "filter_by",
-                format!(r#"item_id:="{item_id}"&&entry_type="Page""#),
+                format!(r#"item_id:="{item_id}"&&entry_type:="Page""#),
             )])
             .send()
             .await
@@ -797,10 +797,13 @@ impl TypesenseIndex {
                 self.client_data.base_url, self.index
             ))
             .header("x-typesense-api-key", api_key)
-            .query(&[(
-                "filter_by",
-                format!(r#"item_id:="{item_id}"&&entry_type=Root"#),
-            )])
+            .query(&[
+                ("q", "*".to_string()),
+                (
+                    "filter_by",
+                    format!(r#"item_id:="{item_id}"&&entry_type:="Root""#),
+                ),
+            ])
             .send()
             .await
             .map_err(|error| {

@@ -68,7 +68,7 @@ pub struct DocumentPage {
 }
 
 #[skip_serializing_none]
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct UpdateSearchIndexData {
     pub folder_id: FolderId,
     pub name: String,
