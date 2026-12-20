@@ -2097,6 +2097,7 @@ dependencies = [
  "chrono",
  "docbox-database-test-supports",
  "docbox-secrets",
+ "itertools 0.15.0",
  "moka",
  "serde",
  "serde_json",

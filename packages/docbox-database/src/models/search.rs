@@ -1,11 +1,15 @@
 use chrono::{DateTime, Utc};
+use itertools::Itertools;
 use serde::{Deserialize, Serialize};
-use sqlx::prelude::FromRow;
+use sqlx::{AssertSqlSafe, prelude::FromRow};
 use uuid::Uuid;
 
 use crate::{
     DbPool, DbResult,
-    models::document_box::{DocumentBoxScopeRaw, DocumentBoxScopeRawRef},
+    models::{
+        document_box::{DocumentBoxScopeRaw, DocumentBoxScopeRawRef},
+        file::FileId,
+    },
 };
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -156,6 +160,48 @@ pub async fn search_file_pages(
     .bind(offset)
     .fetch_all(db)
     .await
+}
+
+#[derive(Debug, Clone)]
+pub struct CreateFilePage {
+    pub page: i32,
+    pub content: String,
+}
+
+pub async fn insert_file_pages(
+    db: &DbPool,
+    file_id: FileId,
+    pages: Vec<CreateFilePage>,
+) -> DbResult<()> {
+    if pages.is_empty() {
+        return Ok(());
+    }
+
+    let values = pages
+        .iter()
+        .enumerate()
+        .map(|(index, _page)| format!("($1, ${}, ${})", 2 + index * 2, 3 + index * 2))
+        .join(",");
+
+    let query = format!(
+        r#"INSERT INTO "docbox_files_pages" ("file_id", "page", "content") VALUES {values}"#
+    );
+
+    // Safety: the formatted string contains only generated placeholder values based on indexes
+    // and no user data thus SQL injection cannot be performed
+    let query = AssertSqlSafe(query);
+
+    let mut query = sqlx::query(query)
+        // Shared amongst all values
+        .bind(file_id);
+
+    for page in pages {
+        query = query.bind(page.page).bind(page.content);
+    }
+
+    query.execute(db).await?;
+
+    Ok(())
 }
 
 pub async fn delete_file_pages_by_scope(

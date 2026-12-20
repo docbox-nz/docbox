@@ -24,16 +24,15 @@ use docbox_database::{
         file::FileId,
         folder::FolderId,
         search::{
-            DocboxSearchDateRange, DocboxSearchFilters, DocboxSearchItemType,
+            CreateFilePage, DocboxSearchDateRange, DocboxSearchFilters, DocboxSearchItemType,
             DocboxSearchMatchRanked, DocboxSearchPageMatch, SearchOptions,
-            delete_file_pages_by_file_id, delete_file_pages_by_scope, search, search_file_pages,
+            delete_file_pages_by_file_id, delete_file_pages_by_scope, insert_file_pages, search,
+            search_file_pages,
         },
         tenant::Tenant,
         tenant_migration::TenantMigration,
     },
-    sqlx::{self, AssertSqlSafe},
 };
-use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, vec};
 
@@ -264,30 +263,15 @@ impl SearchIndex for DatabaseSearchIndex {
                 continue;
             }
 
-            let values = pages
-                .iter()
-                .enumerate()
-                .map(|(index, _page)| format!("($1, ${}, ${})", 2 + index * 2, 3 + index * 2))
-                .join(",");
+            let pages = pages
+                .into_iter()
+                .map(|page| CreateFilePage {
+                    page: page.page as i32,
+                    content: page.content,
+                })
+                .collect();
 
-            let query = format!(
-                r#"INSERT INTO "docbox_files_pages" ("file_id", "page", "content") VALUES {values}"#
-            );
-
-            // Safety: the formatted string contains only generated placeholder values based on indexes
-            // and no user data thus SQL injection cannot be performed
-            let query = AssertSqlSafe(query);
-
-            let mut query = sqlx::query(query)
-                // Shared amongst all values
-                .bind(item.item_id);
-
-            for page in pages {
-                query = query.bind(page.page as i32).bind(page.content);
-            }
-
-            query
-                .execute(&db)
+            insert_file_pages(&db, item.item_id, pages)
                 .await
                 .inspect_err(|error| tracing::error!(?error, "failed to add search data"))
                 .map_err(DatabaseSearchError::AddData)?;
@@ -298,11 +282,36 @@ impl SearchIndex for DatabaseSearchIndex {
 
     async fn update_data(
         &self,
-        _item_id: uuid::Uuid,
-        _data: crate::models::UpdateSearchIndexData,
+        item_id: uuid::Uuid,
+        data: crate::models::UpdateSearchIndexData,
     ) -> Result<(), SearchError> {
         // No-op: Currently page data is never updated, and since this search implementation sources all other
         // data directly from the database it already has a copy of everything it needs so no changes need to be made
+
+        if let Some(pages) = data.pages {
+            let pages = pages
+                .into_iter()
+                .map(|page| CreateFilePage {
+                    page: page.page as i32,
+                    content: page.content,
+                })
+                .collect();
+
+            let db = self.acquire_db().await?;
+
+            // Delete the existing pages
+            delete_file_pages_by_file_id(&db, item_id)
+                .await
+                .inspect_err(|error| tracing::error!(?error, "failed to delete search data by id"))
+                .map_err(DatabaseSearchError::DeleteData)?;
+
+            // Insert the new pagess
+            insert_file_pages(&db, item_id, pages)
+                .await
+                .inspect_err(|error| tracing::error!(?error, "failed to update search pages"))
+                .map_err(DatabaseSearchError::AddData)?;
+        }
+
         Ok(())
     }
 

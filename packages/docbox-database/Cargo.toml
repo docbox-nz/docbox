@@ -58,6 +58,8 @@ chrono.workspace = true
 # Caching
 moka.workspace = true
 
+itertools.workspace = true
+
 # Enum -> String helpers and macros
 strum = { version = "0.28.0", features = ["derive"] }
 

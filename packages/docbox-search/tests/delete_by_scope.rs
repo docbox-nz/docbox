@@ -56,6 +56,10 @@ async fn test_assert_delete_by_scope(
     // Delete the all the results within the provided scope
     search.delete_by_scope(&document_box.scope).await.unwrap();
 
+    // Need to delete the actual contents for the database provider
+    file.delete(&db).await.unwrap();
+    file_2.delete(&db).await.unwrap();
+
     // Open search requires a refresh before we can see the new data
     // we force one immediately for the test so we can see the results
     if let TenantSearchIndex::OpenSearch(search) = &search {
