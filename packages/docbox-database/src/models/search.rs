@@ -45,6 +45,10 @@ impl DocboxSearchPageMatch {
 }
 
 /// The ARRAY_AGG for aggregating search results can produce nullable page data
+///
+/// Note: this is caused by a bug where the searching behavior expected files to always
+/// have pages however this is not true for all files especially those created in testing
+/// data, this intermediary struct is used to skip the null record returned for this case
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, sqlx::Type)]
 #[sqlx(type_name = "docbox_search_page_match")]
 pub struct RawDocboxSearchPageMatch {
