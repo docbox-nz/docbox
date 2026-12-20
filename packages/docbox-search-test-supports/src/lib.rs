@@ -1,5 +1,11 @@
-use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
-use docbox_search::TenantSearchIndex;
+use docbox_database::{
+    DatabasePoolCache,
+    models::{document_box::DocumentBoxScopeRaw, file::File, tenant::Tenant},
+};
+use docbox_search::{
+    TenantSearchIndex,
+    models::{DocumentPage, SearchIndexData, SearchIndexType},
+};
 
 pub mod database;
 pub mod opensearch;
@@ -38,4 +44,23 @@ pub async fn test_apply_search_index_migrations(
 
     trans.commit().await.unwrap();
     root_trans.commit().await.unwrap();
+}
+
+pub fn create_file_index(
+    file: &File,
+    document_box: impl Into<DocumentBoxScopeRaw>,
+    pages: Option<Vec<DocumentPage>>,
+) -> SearchIndexData {
+    SearchIndexData {
+        ty: SearchIndexType::File,
+        item_id: file.id,
+        folder_id: file.folder_id,
+        name: file.name.to_string(),
+        mime: Some(file.mime.clone()),
+        content: None,
+        created_at: file.created_at,
+        created_by: file.created_by.clone(),
+        document_box: document_box.into(),
+        pages,
+    }
 }

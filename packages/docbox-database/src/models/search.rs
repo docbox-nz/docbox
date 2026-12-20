@@ -20,13 +20,38 @@ pub struct DbPageCountResult {
     pub count: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow, sqlx::Type)]
-#[sqlx(type_name = "docbox_search_page_match")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocboxSearchPageMatch {
     pub page: i64,
     pub matched: String,
     pub content_match_rank: f64,
     pub total_hits: i64,
+}
+
+impl DocboxSearchPageMatch {
+    pub fn from_raw(value: RawDocboxSearchPageMatch) -> Option<DocboxSearchPageMatch> {
+        let page = value.page?;
+        let matched = value.matched?;
+        let content_match_rank = value.content_match_rank?;
+        let total_hits = value.total_hits?;
+
+        Some(DocboxSearchPageMatch {
+            page,
+            matched,
+            content_match_rank,
+            total_hits,
+        })
+    }
+}
+
+/// The ARRAY_AGG for aggregating search results can produce nullable page data
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, sqlx::Type)]
+#[sqlx(type_name = "docbox_search_page_match")]
+pub struct RawDocboxSearchPageMatch {
+    pub page: Option<i64>,
+    pub matched: Option<String>,
+    pub content_match_rank: Option<f64>,
+    pub total_hits: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, sqlx::Type)]
@@ -68,7 +93,7 @@ pub struct DocboxSearchMatch {
     pub content_match: bool,
     pub content_rank: f64,
     pub total_hits: i64,
-    pub page_matches: Vec<DocboxSearchPageMatch>,
+    pub page_matches: Vec<RawDocboxSearchPageMatch>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -114,7 +139,7 @@ pub async fn search_file_pages(
     query: &str,
     limit: i64,
     offset: i64,
-) -> DbResult<Vec<DocboxSearchPageMatch>> {
+) -> DbResult<Vec<RawDocboxSearchPageMatch>> {
     sqlx::query_as(r#"
         SELECT * FROM docbox_search_file_pages_with_scope($1, $2, $3, plainto_tsquery('english', $3))
         LIMIT $4

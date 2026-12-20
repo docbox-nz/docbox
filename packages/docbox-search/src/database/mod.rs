@@ -236,12 +236,16 @@ impl SearchIndex for DatabaseSearchIndex {
 
         let total_hits = pages
             .first()
-            .map(|value| value.total_hits)
+            .and_then(|value| value.total_hits)
             .unwrap_or_default() as u64;
 
         Ok(FileSearchResults {
             total_hits,
-            results: pages.into_iter().map(PageResult::from).collect(),
+            results: pages
+                .into_iter()
+                .filter_map(DocboxSearchPageMatch::from_raw)
+                .map(PageResult::from)
+                .collect(),
         })
     }
 
@@ -355,6 +359,7 @@ impl From<DocboxSearchMatchRanked> for FlattenedItemResult {
             page_matches: search_match
                 .page_matches
                 .into_iter()
+                .filter_map(DocboxSearchPageMatch::from_raw)
                 .map(PageResult::from)
                 .collect(),
             total_hits: search_match.total_hits as u64,

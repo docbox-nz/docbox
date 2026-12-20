@@ -271,7 +271,11 @@ SELECT
     (p_filters.include_content AND COUNT("pages"."page") > 0) AS "content_match",
     COALESCE(AVG("pages"."content_match_rank"), 0) as "content_rank",
     COALESCE(MAX("pages"."total_hits"), 0) AS "total_hits",
-    ARRAY_AGG("pages"::docbox_search_page_match ORDER BY "pages"."content_match_rank" DESC, "pages"."page" ASC) AS "page_matches",
+    COALESCE(
+        ARRAY_AGG("pages"::docbox_search_page_match ORDER BY "pages"."content_match_rank" DESC, "pages"."page" ASC)
+        FILTER (WHERE "pages"."page" IS NOT NULL),
+        ARRAY[]::docbox_search_page_match[]
+    ) AS "page_matches",
     "file"."created_at"
 FROM "docbox_files" "file"
 LEFT JOIN "docbox_folders" "folder"

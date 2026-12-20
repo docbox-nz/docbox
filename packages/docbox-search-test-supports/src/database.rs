@@ -53,7 +53,7 @@ pub async fn database_search_test_harness() -> (
     let (tenant, _) = create_test_tenant_full(&pool, &tenant).await;
 
     let search = test_database_search(pool.clone());
-    let search = search.create_search_index(&tenant);
+    let search = test_tenant_database_search(&pool, &search, &tenant).await;
 
     (search, tenant, pool, db_container)
 }
