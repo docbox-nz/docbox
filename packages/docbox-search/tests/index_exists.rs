@@ -7,9 +7,7 @@ use docbox_search_test_supports::{
     database::test_database_search,
     opensearch::{test_opensearch_node_container, test_opensearch_search_factory},
     test_create_search_index,
-    typesense::{
-        test_typesense_container, test_typesense_search_factory, typesense_search_test_harness,
-    },
+    typesense::{test_typesense_container, test_typesense_search_factory},
 };
 
 async fn test_assert_index_exists(

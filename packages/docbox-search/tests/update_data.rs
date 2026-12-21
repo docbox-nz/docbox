@@ -119,21 +119,18 @@ async fn test_assert_update_data(
     assert_eq!(results.total_hits, 2);
 }
 
-/// Tests that a typesense search index can be created
 #[tokio::test]
 async fn test_typesense_update_data() {
     let (search, tenant, pool, _db_container, _s_c) = typesense_search_test_harness().await;
     test_assert_update_data(&search, &tenant, &pool).await;
 }
 
-/// Tests that a opensearch search index can be created
 #[tokio::test]
 async fn test_opensearch_update_data() {
     let (search, tenant, pool, _db_container, _s_c) = opensearch_search_test_harness().await;
     test_assert_update_data(&search, &tenant, &pool).await;
 }
 
-/// Tests that a database search index can be created
 #[tokio::test]
 async fn test_database_update_data() {
     let (search, tenant, pool, _db_container) = database_search_test_harness().await;
