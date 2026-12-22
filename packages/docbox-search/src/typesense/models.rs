@@ -108,7 +108,7 @@ pub struct GroupedHits {
 pub struct Hit {
     pub document: TypesenseDataEntry,
     pub highlights: Vec<Highlight>,
-    pub text_match: u64,
+    pub text_match: Option<u64>,
 }
 
 #[derive(Deserialize)]

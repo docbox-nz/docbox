@@ -1,11 +1,15 @@
 use chrono::{DateTime, Utc};
+use itertools::Itertools;
 use serde::{Deserialize, Serialize};
-use sqlx::prelude::FromRow;
+use sqlx::{AssertSqlSafe, prelude::FromRow};
 use uuid::Uuid;
 
 use crate::{
     DbPool, DbResult,
-    models::document_box::{DocumentBoxScopeRaw, DocumentBoxScopeRawRef},
+    models::{
+        document_box::{DocumentBoxScopeRaw, DocumentBoxScopeRawRef},
+        file::FileId,
+    },
 };
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -20,13 +24,42 @@ pub struct DbPageCountResult {
     pub count: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow, sqlx::Type)]
-#[sqlx(type_name = "docbox_search_page_match")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocboxSearchPageMatch {
     pub page: i64,
     pub matched: String,
     pub content_match_rank: f64,
     pub total_hits: i64,
+}
+
+impl DocboxSearchPageMatch {
+    pub fn from_raw(value: RawDocboxSearchPageMatch) -> Option<DocboxSearchPageMatch> {
+        let page = value.page?;
+        let matched = value.matched?;
+        let content_match_rank = value.content_match_rank?;
+        let total_hits = value.total_hits?;
+
+        Some(DocboxSearchPageMatch {
+            page,
+            matched,
+            content_match_rank,
+            total_hits,
+        })
+    }
+}
+
+/// The ARRAY_AGG for aggregating search results can produce nullable page data
+///
+/// Note: this is caused by a bug where the searching behavior expected files to always
+/// have pages however this is not true for all files especially those created in testing
+/// data, this intermediary struct is used to skip the null record returned for this case
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, sqlx::Type)]
+#[sqlx(type_name = "docbox_search_page_match")]
+pub struct RawDocboxSearchPageMatch {
+    pub page: Option<i64>,
+    pub matched: Option<String>,
+    pub content_match_rank: Option<f64>,
+    pub total_hits: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, sqlx::Type)]
@@ -68,7 +101,7 @@ pub struct DocboxSearchMatch {
     pub content_match: bool,
     pub content_rank: f64,
     pub total_hits: i64,
-    pub page_matches: Vec<DocboxSearchPageMatch>,
+    pub page_matches: Vec<RawDocboxSearchPageMatch>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -114,7 +147,7 @@ pub async fn search_file_pages(
     query: &str,
     limit: i64,
     offset: i64,
-) -> DbResult<Vec<DocboxSearchPageMatch>> {
+) -> DbResult<Vec<RawDocboxSearchPageMatch>> {
     sqlx::query_as(r#"
         SELECT * FROM docbox_search_file_pages_with_scope($1, $2, $3, plainto_tsquery('english', $3))
         LIMIT $4
@@ -127,6 +160,48 @@ pub async fn search_file_pages(
     .bind(offset)
     .fetch_all(db)
     .await
+}
+
+#[derive(Debug, Clone)]
+pub struct CreateFilePage {
+    pub page: i32,
+    pub content: String,
+}
+
+pub async fn insert_file_pages(
+    db: &DbPool,
+    file_id: FileId,
+    pages: Vec<CreateFilePage>,
+) -> DbResult<()> {
+    if pages.is_empty() {
+        return Ok(());
+    }
+
+    let values = pages
+        .iter()
+        .enumerate()
+        .map(|(index, _page)| format!("($1, ${}, ${})", 2 + index * 2, 3 + index * 2))
+        .join(",");
+
+    let query = format!(
+        r#"INSERT INTO "docbox_files_pages" ("file_id", "page", "content") VALUES {values}"#
+    );
+
+    // Safety: the formatted string contains only generated placeholder values based on indexes
+    // and no user data thus SQL injection cannot be performed
+    let query = AssertSqlSafe(query);
+
+    let mut query = sqlx::query(query)
+        // Shared amongst all values
+        .bind(file_id);
+
+    for page in pages {
+        query = query.bind(page.page).bind(page.content);
+    }
+
+    query.execute(db).await?;
+
+    Ok(())
 }
 
 pub async fn delete_file_pages_by_scope(

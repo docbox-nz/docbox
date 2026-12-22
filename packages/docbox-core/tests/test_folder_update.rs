@@ -9,7 +9,7 @@ use docbox_core::{
 use docbox_database::models::folder::Folder;
 use docbox_database_test_supports::{test_tenant, test_tenant_db};
 use docbox_search::models::{SearchIndexType, SearchRequest};
-use docbox_search_test_supports::typesense::test_tenant_search;
+use docbox_search_test_supports::typesense::test_tenant_typesense_search;
 use uuid::Uuid;
 
 /// Tests that a folder name can be updated successfully
@@ -18,7 +18,7 @@ async fn test_update_folder_name_success() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
 
     let events = TenantEventPublisher::Noop(NoopEventPublisher);
     let (document_box, root) = create_document_box(
@@ -127,7 +127,7 @@ async fn test_update_folder_folder_success() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
 
     let events = TenantEventPublisher::Noop(NoopEventPublisher);
     let (document_box, root) = create_document_box(
@@ -257,7 +257,7 @@ async fn test_update_folder_pinned_success() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
 
     let events = TenantEventPublisher::Noop(NoopEventPublisher);
     let (document_box, root) = create_document_box(
@@ -337,7 +337,7 @@ async fn test_update_folder_folder_unknown() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
 
     let events = TenantEventPublisher::Noop(NoopEventPublisher);
     let (_document_box, root) = create_document_box(
@@ -394,7 +394,7 @@ async fn test_update_folder_folder_self() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
 
     let events = TenantEventPublisher::Noop(NoopEventPublisher);
     let (_document_box, root) = create_document_box(
@@ -486,7 +486,7 @@ async fn test_update_folder_folder_root() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
 
     let events = TenantEventPublisher::Noop(NoopEventPublisher);
     let (_document_box, root) = create_document_box(

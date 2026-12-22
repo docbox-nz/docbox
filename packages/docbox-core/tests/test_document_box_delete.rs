@@ -8,7 +8,7 @@ use docbox_core::{
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_database_test_supports::{test_tenant, test_tenant_db};
-use docbox_search_test_supports::typesense::test_tenant_search;
+use docbox_search_test_supports::typesense::test_tenant_typesense_search;
 use docbox_storage_test_supports::rustfs::test_tenant_storage;
 
 #[tokio::test]
@@ -16,7 +16,7 @@ async fn test_delete_document_box() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let (events, mut events_rx) = MpscEventPublisher::new();
@@ -58,7 +58,7 @@ async fn test_delete_unknown_document_box() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let (events, mut events_rx) = MpscEventPublisher::new();
@@ -84,7 +84,7 @@ async fn test_delete_document_box_deletes_children() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let (events, mut events_rx) = MpscEventPublisher::new();

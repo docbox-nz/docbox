@@ -1,6 +1,6 @@
 use docbox_database_test_supports::test_tenant;
 use docbox_search_test_supports::typesense::{
-    TEST_API_KEY, test_search_factory_with_secrets, test_typesense_container,
+    TEST_API_KEY, test_typesense_container, test_typesense_search_factory_with_secrets,
 };
 use docbox_secrets::{Secret, SecretManager, memory::MemorySecretManager};
 use std::collections::HashMap;
@@ -24,9 +24,13 @@ async fn test_typesense_api_secret() {
     );
     let secrets: SecretManager = SecretManager::Memory(memory);
 
-    let search =
-        test_search_factory_with_secrets(&container, secrets, None, Some(secret_name.to_string()))
-            .await;
+    let search = test_typesense_search_factory_with_secrets(
+        &container,
+        secrets,
+        None,
+        Some(secret_name.to_string()),
+    )
+    .await;
 
     let index = search.create_search_index(&test_tenant());
 

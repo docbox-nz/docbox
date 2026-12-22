@@ -24,15 +24,15 @@ use docbox_database::{
         file::FileId,
         folder::FolderId,
         search::{
-            DocboxSearchDateRange, DocboxSearchFilters, DocboxSearchItemType,
+            CreateFilePage, DocboxSearchDateRange, DocboxSearchFilters, DocboxSearchItemType,
             DocboxSearchMatchRanked, DocboxSearchPageMatch, SearchOptions,
-            delete_file_pages_by_file_id, delete_file_pages_by_scope, search, search_file_pages,
+            delete_file_pages_by_file_id, delete_file_pages_by_scope, insert_file_pages, search,
+            search_file_pages,
         },
         tenant::Tenant,
+        tenant_migration::TenantMigration,
     },
-    sqlx::{self, AssertSqlSafe},
 };
-use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, vec};
 
@@ -73,10 +73,8 @@ impl DatabaseSearchIndexFactory {
     /// Create a search index for the provided `tenant`
     pub fn create_search_index(&self, tenant: &Tenant) -> DatabaseSearchIndex {
         DatabaseSearchIndex {
-            db: IndexDatabaseSource::Pools {
-                db: self.db.clone(),
-                tenant: Arc::new(tenant.clone()),
-            },
+            db: self.db.clone(),
+            tenant: Arc::new(tenant.clone()),
         }
     }
 }
@@ -84,58 +82,40 @@ impl DatabaseSearchIndexFactory {
 /// Database backend search index
 #[derive(Clone)]
 pub struct DatabaseSearchIndex {
-    /// Underlying database source
-    db: IndexDatabaseSource,
-}
-
-#[derive(Clone)]
-pub enum IndexDatabaseSource {
-    /// Database source backed by the database pool cache
-    Pools {
-        /// The cache for producing databases
-        db: Arc<DatabasePoolCache>,
-        /// The tenant the search index is for
-        tenant: Arc<Tenant>,
-    },
-    /// Singular database pool backed implementation for testing
-    Pool(DbPool),
+    /// The cache for producing databases
+    db: Arc<DatabasePoolCache>,
+    /// The tenant the search index is for
+    tenant: Arc<Tenant>,
 }
 
 impl DatabaseSearchIndex {
-    /// Create a search index from a db pool
-    pub fn from_pool(db: DbPool) -> Self {
-        Self {
-            db: IndexDatabaseSource::Pool(db),
-        }
-    }
-
     /// Acquire a database connection
     async fn acquire_db(&self) -> Result<DbPool, SearchError> {
-        match &self.db {
-            IndexDatabaseSource::Pools { db, tenant } => {
-                let db = db
-                    .get_tenant_pool(tenant)
-                    .await
-                    .inspect_err(|error| {
-                        tracing::error!(?error, "failed to acquire database for searching")
-                    })
-                    .map_err(DatabaseSearchError::AcquireDatabase)?;
-                Ok(db)
-            }
-            IndexDatabaseSource::Pool(db) => Ok(db.clone()),
-        }
+        let db = self
+            .db
+            .get_tenant_pool(&self.tenant)
+            .await
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to acquire database for searching")
+            })
+            .map_err(DatabaseSearchError::AcquireDatabase)?;
+        Ok(db)
+    }
+
+    /// Acquire a database connection to the root database
+    async fn acquire_root_db(&self) -> Result<DbPool, SearchError> {
+        let db = self
+            .db
+            .get_root_pool()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to acquire root database"))
+            .map_err(DatabaseSearchError::AcquireDatabase)?;
+        Ok(db)
     }
 
     /// Close the associated tenant database pool
     pub async fn close(&self) {
-        match &self.db {
-            IndexDatabaseSource::Pools { db, tenant } => {
-                db.close_tenant_pool(tenant).await;
-            }
-            IndexDatabaseSource::Pool(pool) => {
-                pool.close().await;
-            }
-        }
+        self.db.close_tenant_pool(&self.tenant).await;
     }
 }
 
@@ -145,12 +125,27 @@ impl SearchIndex for DatabaseSearchIndex {
         Ok(())
     }
 
+    /// Technically the database search index always exists as long as the tenant
+    /// has a database, however [`DatabaseSearchIndex::index_exists`] is used by the management layer to detect
+    /// if the search index has already been created.
+    ///
+    /// In order to provide reliable insight to the management layer this check instead
+    /// reports whether the first search migration has been applied since migrations are
+    /// run immediately after [`DatabaseSearchIndex::create_index`]
     async fn index_exists(&self) -> Result<bool, SearchError> {
-        // Since "index_exists" is used by the management interface to detect
-        // if the index has been already created, in this case we want to always
-        // report false so that it doesn't think the index exists
-        // (Even though if the tenant exists then the index exists)
-        Ok(false)
+        let root_db = self.acquire_root_db().await?;
+        let applied_migrations =
+            TenantMigration::find_by_tenant(&root_db, self.tenant.id, &self.tenant.env)
+                .await
+                .inspect_err(|error| tracing::error!(?error, "failed to acquire root database"))
+                .map_err(DatabaseSearchError::QueryMigrations)?;
+
+        let first_search_migration_name = "m1_create_additional_indexes";
+        let first_search_migration = applied_migrations
+            .iter()
+            .find(|migration| migration.name.eq(first_search_migration_name));
+
+        Ok(first_search_migration.is_some())
     }
 
     async fn delete_index(&self) -> Result<(), SearchError> {
@@ -240,12 +235,16 @@ impl SearchIndex for DatabaseSearchIndex {
 
         let total_hits = pages
             .first()
-            .map(|value| value.total_hits)
+            .and_then(|value| value.total_hits)
             .unwrap_or_default() as u64;
 
         Ok(FileSearchResults {
             total_hits,
-            results: pages.into_iter().map(PageResult::from).collect(),
+            results: pages
+                .into_iter()
+                .filter_map(DocboxSearchPageMatch::from_raw)
+                .map(PageResult::from)
+                .collect(),
         })
     }
 
@@ -264,30 +263,15 @@ impl SearchIndex for DatabaseSearchIndex {
                 continue;
             }
 
-            let values = pages
-                .iter()
-                .enumerate()
-                .map(|(index, _page)| format!("($1, ${}, ${})", 2 + index * 2, 3 + index * 2))
-                .join(",");
+            let pages = pages
+                .into_iter()
+                .map(|page| CreateFilePage {
+                    page: page.page as i32,
+                    content: page.content,
+                })
+                .collect();
 
-            let query = format!(
-                r#"INSERT INTO "docbox_files_pages" ("file_id", "page", "content") VALUES {values}"#
-            );
-
-            // Safety: the formatted string contains only generated placeholder values based on indexes
-            // and no user data thus SQL injection cannot be performed
-            let query = AssertSqlSafe(query);
-
-            let mut query = sqlx::query(query)
-                // Shared amongst all values
-                .bind(item.item_id);
-
-            for page in pages {
-                query = query.bind(page.page as i32).bind(page.content);
-            }
-
-            query
-                .execute(&db)
+            insert_file_pages(&db, item.item_id, pages)
                 .await
                 .inspect_err(|error| tracing::error!(?error, "failed to add search data"))
                 .map_err(DatabaseSearchError::AddData)?;
@@ -298,11 +282,36 @@ impl SearchIndex for DatabaseSearchIndex {
 
     async fn update_data(
         &self,
-        _item_id: uuid::Uuid,
-        _data: crate::models::UpdateSearchIndexData,
+        item_id: uuid::Uuid,
+        data: crate::models::UpdateSearchIndexData,
     ) -> Result<(), SearchError> {
         // No-op: Currently page data is never updated, and since this search implementation sources all other
         // data directly from the database it already has a copy of everything it needs so no changes need to be made
+
+        if let Some(pages) = data.pages {
+            let pages = pages
+                .into_iter()
+                .map(|page| CreateFilePage {
+                    page: page.page as i32,
+                    content: page.content,
+                })
+                .collect();
+
+            let db = self.acquire_db().await?;
+
+            // Delete the existing pages
+            delete_file_pages_by_file_id(&db, item_id)
+                .await
+                .inspect_err(|error| tracing::error!(?error, "failed to delete search data by id"))
+                .map_err(DatabaseSearchError::DeleteData)?;
+
+            // Insert the new pagess
+            insert_file_pages(&db, item_id, pages)
+                .await
+                .inspect_err(|error| tracing::error!(?error, "failed to update search pages"))
+                .map_err(DatabaseSearchError::AddData)?;
+        }
+
         Ok(())
     }
 
@@ -359,6 +368,7 @@ impl From<DocboxSearchMatchRanked> for FlattenedItemResult {
             page_matches: search_match
                 .page_matches
                 .into_iter()
+                .filter_map(DocboxSearchPageMatch::from_raw)
                 .map(PageResult::from)
                 .collect(),
             total_hits: search_match.total_hits as u64,

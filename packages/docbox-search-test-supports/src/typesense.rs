@@ -1,4 +1,9 @@
-use docbox_database::models::tenant::Tenant;
+use std::sync::Arc;
+
+use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
+use docbox_database_test_supports::{
+    DatabaseContainer, create_test_tenant_full, database_pool::test_database_prepare, test_tenant,
+};
 use docbox_search::{
     SearchIndexFactory, TenantSearchIndex, TypesenseApiKey, TypesenseIndexFactory,
     TypesenseSearchConfig,
@@ -33,7 +38,7 @@ pub async fn test_typesense_container() -> TypesenseContainer {
 }
 
 /// Create a new search factory based on the provided Typesense container
-pub async fn test_search_factory_with_secrets(
+pub async fn test_typesense_search_factory_with_secrets(
     container: &TypesenseContainer,
     secrets: SecretManager,
     api_key: Option<TypesenseApiKey>,
@@ -55,9 +60,9 @@ pub async fn test_search_factory_with_secrets(
 }
 
 /// Create a new search factory based on the provided Typesense container
-pub async fn test_search_factory(container: &TypesenseContainer) -> SearchIndexFactory {
+pub async fn test_typesense_search_factory(container: &TypesenseContainer) -> SearchIndexFactory {
     let secrets = SecretManager::Memory(MemorySecretManager::default());
-    test_search_factory_with_secrets(
+    test_typesense_search_factory_with_secrets(
         container,
         secrets,
         Some(TypesenseApiKey::new(TEST_API_KEY.to_string())),
@@ -66,11 +71,33 @@ pub async fn test_search_factory(container: &TypesenseContainer) -> SearchIndexF
     .await
 }
 
-pub async fn test_tenant_search(tenant: &Tenant) -> (TenantSearchIndex, TypesenseContainer) {
+pub async fn test_tenant_typesense_search(
+    tenant: &Tenant,
+) -> (TenantSearchIndex, TypesenseContainer) {
     let search_container = test_typesense_container().await;
-    let search = test_search_factory(&search_container).await;
+    let search = test_typesense_search_factory(&search_container).await;
     let search = search.create_search_index(tenant);
     search.create_index().await.unwrap();
 
     (search, search_container)
+}
+
+pub async fn typesense_search_test_harness() -> (
+    TenantSearchIndex,
+    Tenant,
+    Arc<DatabasePoolCache>,
+    DatabaseContainer,
+    TypesenseContainer,
+) {
+    let (pool, db_container) = test_database_prepare().await;
+
+    let tenant = test_tenant();
+    let (tenant, _) = create_test_tenant_full(&pool, &tenant).await;
+
+    let search_container = test_typesense_container().await;
+
+    let search = test_typesense_search_factory(&search_container).await;
+    let search = search.create_search_index(&tenant);
+
+    (search, tenant, pool, db_container, search_container)
 }

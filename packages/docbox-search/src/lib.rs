@@ -35,8 +35,8 @@ pub use database::{
     DatabaseSearchIndexFactoryError,
 };
 pub use opensearch::{
-    OpenSearchConfig, OpenSearchIndex, OpenSearchIndexFactory, OpenSearchIndexFactoryError,
-    OpenSearchSearchError,
+    OpenSearchAuthentication, OpenSearchConfig, OpenSearchIndex, OpenSearchIndexFactory,
+    OpenSearchIndexFactoryError, OpenSearchSearchError,
 };
 pub use typesense::{
     TypesenseApiKey, TypesenseApiKeyProvider, TypesenseApiKeySecret, TypesenseIndex,
@@ -187,6 +187,8 @@ impl TenantSearchIndex {
     }
 
     /// Checks if the tenant search index exists
+    ///
+    ///
     #[tracing::instrument(skip(self))]
     pub async fn index_exists(&self) -> Result<bool, SearchError> {
         match self {

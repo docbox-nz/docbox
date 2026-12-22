@@ -21,6 +21,9 @@ pub enum DatabaseSearchError {
     #[error("failed to delete search data")]
     DeleteData(DbErr),
 
+    #[error("failed to query tenant migrations")]
+    QueryMigrations(DbErr),
+
     #[error("failed to apply migration")]
     ApplyMigration(DbErr),
 

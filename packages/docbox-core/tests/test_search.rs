@@ -9,6 +9,7 @@ use docbox_database::{
         folder::{CreateFolder, Folder},
     },
 };
+use docbox_database_test_supports::{test_database_container, test_tenant, test_tenant_database};
 use docbox_processing::ProcessingIndexMetadata;
 use docbox_search::{
     TenantSearchIndex,
@@ -19,8 +20,7 @@ use tokio::time::Instant;
 use uuid::{Uuid, uuid};
 
 use docbox_search_test_supports::{
-    database::{create_search_index_database, create_test_search_tenant},
-    typesense::test_tenant_search,
+    database::database_search_test_harness, typesense::test_tenant_typesense_search,
 };
 use fake::{Fake, faker::lorem::zh_tw::Words};
 use futures::{StreamExt, stream::FuturesUnordered};
@@ -119,15 +119,15 @@ async fn seed_index_data(
 
 #[tokio::test]
 async fn test_search() {
-    let test_tenant = create_test_search_tenant().await;
-    let search = create_search_index_database(&test_tenant).await;
-
-    let db = &test_tenant.tenant_db;
+    let (search, tenant, pool, _db_container) = database_search_test_harness().await;
+    let tenant_db = pool.get_tenant_pool(&tenant).await.unwrap();
 
     let scope = "test".to_string();
-    let _document_box = DocumentBox::create(db, scope.clone()).await.unwrap();
+    let _document_box = DocumentBox::create(&tenant_db, scope.clone())
+        .await
+        .unwrap();
     let root = Folder::create(
-        db,
+        &tenant_db,
         CreateFolder {
             name: "Root".to_string(),
             document_box: scope.clone(),
@@ -156,8 +156,14 @@ async fn test_search() {
             }]),
         }),
     );
-    File::create(db, create_file).await.unwrap();
+    File::create(&tenant_db, create_file).await.unwrap();
     search.add_data(vec![data]).await.unwrap();
+
+    // Open search requires a refresh before we can see the new data
+    // we force one immediately for the test so we can see the results
+    if let TenantSearchIndex::OpenSearch(search) = &search {
+        search.refresh_and_wait().await.unwrap();
+    }
 
     let results = search
         .search_index(
@@ -191,12 +197,12 @@ async fn test_search() {
 #[tokio::test]
 #[ignore = "Benchmarking test for search performance"]
 async fn test_search_database() {
-    let test_tenant = create_test_search_tenant().await;
-    let search = create_search_index_database(&test_tenant).await;
+    let (search, tenant, pool, _db_container) = database_search_test_harness().await;
+    let tenant_db = pool.get_tenant_pool(&tenant).await.unwrap();
 
     println!("finished initialize");
 
-    let (document_box, root) = seed_index_data(&test_tenant.tenant_db, &search, "test", 100).await;
+    let (document_box, root) = seed_index_data(&tenant_db, &search, "test", 100).await;
 
     // Seed our special search content
     let create_file = CreateFile {
@@ -216,9 +222,7 @@ async fn test_search_database() {
             }]),
         }),
     );
-    File::create(&test_tenant.tenant_db, create_file)
-        .await
-        .unwrap();
+    File::create(&tenant_db, create_file).await.unwrap();
     search.add_data(vec![data]).await.unwrap();
 
     // Seed our special search content
@@ -239,14 +243,12 @@ async fn test_search_database() {
             }]),
         }),
     );
-    File::create(&test_tenant.tenant_db, create_file)
-        .await
-        .unwrap();
+    File::create(&tenant_db, create_file).await.unwrap();
     search.add_data(vec![data]).await.unwrap();
 
     println!("finished seeding first data batch");
 
-    seed_index_data(&test_tenant.tenant_db, &search, "test_other_scope", 50_000).await;
+    seed_index_data(&tenant_db, &search, "test_other_scope", 50_000).await;
 
     println!("finished seeding data");
 
@@ -324,12 +326,14 @@ async fn test_search_database() {
 #[tokio::test]
 #[ignore = "Benchmarking test for search performance"]
 async fn test_search_typesense() {
-    let test_tenant = create_test_search_tenant().await;
-    let (search, _search_container) = test_tenant_search(&test_tenant.tenant).await;
+    let test_tenant = test_tenant();
+    let (search, _search_container) = test_tenant_typesense_search(&test_tenant).await;
+    let db_container = test_database_container().await;
+    let tenant_db = test_tenant_database(&db_container).await;
 
     println!("finished initialize");
 
-    let (document_box, root) = seed_index_data(&test_tenant.tenant_db, &search, "test", 100).await;
+    let (document_box, root) = seed_index_data(&tenant_db, &search, "test", 100).await;
 
     // Seed our special search content
     let create_file = CreateFile {
@@ -349,9 +353,7 @@ async fn test_search_typesense() {
             }]),
         }),
     );
-    File::create(&test_tenant.tenant_db, create_file)
-        .await
-        .unwrap();
+    File::create(&tenant_db, create_file).await.unwrap();
     search.add_data(vec![data]).await.unwrap();
 
     // Seed our special search content
@@ -372,14 +374,12 @@ async fn test_search_typesense() {
             }]),
         }),
     );
-    File::create(&test_tenant.tenant_db, create_file)
-        .await
-        .unwrap();
+    File::create(&tenant_db, create_file).await.unwrap();
     search.add_data(vec![data]).await.unwrap();
 
     println!("finished seeding first data batch");
 
-    seed_index_data(&test_tenant.tenant_db, &search, "test_other_scope", 50_000).await;
+    seed_index_data(&tenant_db, &search, "test_other_scope", 50_000).await;
 
     println!("finished seeding data");
 

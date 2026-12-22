@@ -9,7 +9,7 @@ use docbox_processing::{ProcessingConfig, ProcessingLayerConfig};
 use docbox_processing_test_supports::{
     test_office_convert_server_container, test_processing_layer,
 };
-use docbox_search_test_supports::typesense::test_tenant_search;
+use docbox_search_test_supports::typesense::test_tenant_typesense_search;
 use docbox_storage_test_supports::rustfs::test_tenant_storage;
 use std::str::FromStr;
 
@@ -20,7 +20,7 @@ async fn test_email_unpack_limiting_defaults() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
@@ -78,7 +78,7 @@ async fn test_email_unpack_limiting_increased_limit_2() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
@@ -143,7 +143,7 @@ async fn test_email_unpack_limiting_increased_limit_3() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
@@ -211,7 +211,7 @@ async fn test_email_unpack_limiting_zero() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;
@@ -272,7 +272,7 @@ async fn test_email_unpack_limiting_zero_request() {
     let tenant = test_tenant();
 
     let (db, _db_container) = test_tenant_db().await;
-    let (search, _search_container) = test_tenant_search(&tenant).await;
+    let (search, _search_container) = test_tenant_typesense_search(&tenant).await;
     let (storage, _storage_container) = test_tenant_storage(tenant.storage_layer_options()).await;
 
     let converter_container = test_office_convert_server_container().await;

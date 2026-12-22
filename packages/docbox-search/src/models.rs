@@ -50,8 +50,8 @@ pub struct SearchIndexData {
     pub name: String,
     /// Mime type when working with file items (Otherwise none)
     pub mime: Option<String>,
-    /// For files this is the file content (With an associated page number)
-    /// For links this is the link value
+    /// For links this is the link value for all other types this is [None]
+    /// file content is stored in pages
     pub content: Option<String>,
     /// Creation date for the item
     pub created_at: DateTime<Utc>,
@@ -68,7 +68,7 @@ pub struct DocumentPage {
 }
 
 #[skip_serializing_none]
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct UpdateSearchIndexData {
     pub folder_id: FolderId,
     pub name: String,

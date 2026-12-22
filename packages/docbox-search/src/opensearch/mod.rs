@@ -1,6 +1,15 @@
+//! # Opensearch
+//!
+//! ## Environment Variables
+//!
+//! * `DOCBOX_OPENSEARCH_URL` - URL for the opensearch server
+//! * `DOCBOX_OPENSEARCH_USE_PROXY` - Whether to use the system proxy when talking to the server
+
 use crate::SearchError;
 use crate::models::FileSearchRequest;
-use crate::opensearch::models::{OsSearchIndexData, OsUpdateSearchIndexData, SearchResponse};
+use crate::opensearch::models::{
+    BulkIndexEntry, BulkUpdateEntry, OsSearchIndexData, OsUpdateSearchIndexData, SearchResponse,
+};
 
 use super::models::{FlattenedItemResult, PageResult, SearchScore};
 use super::{
@@ -20,7 +29,6 @@ use opensearch::indices::IndicesGetParts;
 use opensearch::{
     DeleteByQueryParts, OpenSearch, SearchParts,
     http::{
-        Url,
         request::JsonBody,
         transport::{SingleNodeConnectionPool, TransportBuilder},
     },
@@ -37,10 +45,40 @@ pub use error::{OpenSearchIndexFactoryError, OpenSearchSearchError};
 pub mod error;
 mod models;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Default, Clone, Deserialize, Serialize)]
 pub struct OpenSearchConfig {
     /// URL of the OpenSearch server
     pub url: String,
+
+    /// Whether to use the default system proxy when
+    /// making requests
+    ///
+    /// Default: false
+    #[serde(default)]
+    pub use_proxy: bool,
+
+    /// Whether to disable certificate verification. This is required
+    /// for testing environments. Should not be used in production
+    /// as connecting without verification is insecure
+    ///
+    /// Default: false
+    #[serde(default)]
+    pub disable_certificate_validation: bool,
+
+    /// Authentication method
+    #[serde(default)]
+    pub authentication: OpenSearchAuthentication,
+}
+
+#[derive(Debug, Default, Clone, Deserialize, Serialize)]
+#[serde(tag = "type")]
+pub enum OpenSearchAuthentication {
+    // Use the AWS signature authentication
+    #[default]
+    Aws,
+
+    /// Unauthenticated for testing only
+    None,
 }
 
 impl OpenSearchConfig {
@@ -48,7 +86,43 @@ impl OpenSearchConfig {
         let url = std::env::var("OPENSEARCH_URL")
             .or(std::env::var("DOCBOX_OPENSEARCH_URL"))
             .map_err(|_| OpenSearchIndexFactoryError::MissingUrl)?;
-        Ok(Self { url })
+
+        let use_proxy = match std::env::var("DOCBOX_OPENSEARCH_USE_PROXY") {
+            Ok(value) => match value.parse::<bool>() {
+                Ok(value) => value,
+                Err(error) => {
+                    tracing::error!(
+                        ?error,
+                        "invalid DOCBOX_OPENSEARCH_USE_PROXY environment variable, defaulting to false"
+                    );
+                    false
+                }
+            },
+            Err(_) => false,
+        };
+
+        let disable_certificate_validation = match std::env::var(
+            "DOCBOX_OPENSEARCH_DISABLE_CERTIFICATE_VALIDATION",
+        ) {
+            Ok(value) => match value.parse::<bool>() {
+                Ok(value) => value,
+                Err(error) => {
+                    tracing::error!(
+                        ?error,
+                        "invalid DOCBOX_OPENSEARCH_DISABLE_CERTIFICATE_VALIDATION environment variable, defaulting to false"
+                    );
+                    false
+                }
+            },
+            Err(_) => false,
+        };
+
+        Ok(Self {
+            url,
+            use_proxy,
+            disable_certificate_validation,
+            authentication: OpenSearchAuthentication::Aws,
+        })
     }
 }
 
@@ -62,11 +136,7 @@ impl OpenSearchIndexFactory {
         aws_config: &SdkConfig,
         config: OpenSearchConfig,
     ) -> Result<Self, OpenSearchIndexFactoryError> {
-        let url = reqwest::Url::parse(&config.url).map_err(|error| {
-            tracing::error!(?error, "failed to parse opensearch url");
-            OpenSearchIndexFactoryError::InvalidUrl
-        })?;
-        let client = create_open_search(aws_config, url)?;
+        let client = create_open_search(aws_config, config)?;
         Ok(Self { client })
     }
 
@@ -94,59 +164,44 @@ impl TenantSearchIndexName {
     }
 }
 
-/// Create instance of [OpenSearch] from the environment
 pub fn create_open_search(
     aws_config: &SdkConfig,
-    url: Url,
+    config: OpenSearchConfig,
 ) -> Result<OpenSearch, OpenSearchIndexFactoryError> {
-    if cfg!(debug_assertions) {
-        create_open_search_dev(url)
-    } else {
-        create_open_search_prod(aws_config, url)
+    let url = reqwest::Url::parse(&config.url).map_err(|error| {
+        tracing::error!(?error, "failed to parse opensearch url");
+        OpenSearchIndexFactoryError::InvalidUrl
+    })?;
+
+    let connection_pool = SingleNodeConnectionPool::new(url);
+    let mut transport_builder = TransportBuilder::new(connection_pool);
+
+    if !config.use_proxy {
+        transport_builder = transport_builder.disable_proxy();
     }
-}
 
-/// Create instance of [OpenSearch] from the environment
-pub fn create_open_search_dev(url: Url) -> Result<OpenSearch, OpenSearchIndexFactoryError> {
-    let conn_pool = SingleNodeConnectionPool::new(url);
+    if config.disable_certificate_validation {
+        transport_builder =
+            transport_builder.cert_validation(opensearch::cert::CertificateValidation::None);
+    }
 
-    let transport = TransportBuilder::new(conn_pool)
-        // We don't want open search trying to access the index through our proxy. It has a direct route
-        .disable_proxy()
-        // Disable certificate validation for local development
-        .cert_validation(opensearch::cert::CertificateValidation::None)
-        .build()
-        .map_err(|error| {
-            tracing::error!(?error, "failed to build opensearch transport");
-            OpenSearchIndexFactoryError::BuildTransport
-        })?;
+    match config.authentication {
+        OpenSearchAuthentication::Aws => {
+            let credentials: opensearch::auth::Credentials =
+                aws_config.clone().try_into().map_err(|error| {
+                    tracing::error!(?error, "failed to create opensearch transport auth config");
+                    OpenSearchIndexFactoryError::CreateAuthConfig
+                })?;
 
-    let open_search = OpenSearch::new(transport);
+            transport_builder = transport_builder.auth(credentials).service_name("es");
+        }
+        OpenSearchAuthentication::None => {}
+    };
 
-    Ok(open_search)
-}
-
-/// Create instance of [OpenSearch] from the environment
-pub fn create_open_search_prod(
-    aws_config: &SdkConfig,
-    url: Url,
-) -> Result<OpenSearch, OpenSearchIndexFactoryError> {
-    // Setup opensearch connection pool
-    let conn_pool = SingleNodeConnectionPool::new(url);
-
-    let transport = TransportBuilder::new(conn_pool)
-        // We don't want open search trying to access the index through our proxy. It has a direct route
-        .disable_proxy()
-        .auth(aws_config.clone().try_into().map_err(|error| {
-            tracing::error!(?error, "failed to create opensearch transport auth config");
-            OpenSearchIndexFactoryError::CreateAuthConfig
-        })?)
-        .service_name("es")
-        .build()
-        .map_err(|error| {
-            tracing::error!(?error, "failed to build opensearch transport");
-            OpenSearchIndexFactoryError::BuildTransport
-        })?;
+    let transport = transport_builder.build().map_err(|error| {
+        tracing::error!(?error, "failed to build opensearch transport");
+        OpenSearchIndexFactoryError::BuildTransport
+    })?;
 
     let open_search = OpenSearch::new(transport);
 
@@ -177,7 +232,13 @@ impl SearchIndex for OpenSearchIndex {
                         "analyzer": {
                             "edge_ngram_analyzer": {
                                 "type": "custom",
-                                "tokenizer": "edge_ngram_tokenizer"
+                                "tokenizer": "edge_ngram_tokenizer",
+                                "filter": ["lowercase"]
+                            },
+                            "search_analyzer": {
+                                "type": "custom",
+                                "tokenizer": "standard",
+                                "filter": ["lowercase"]
                             }
                         }
                     }
@@ -191,7 +252,11 @@ impl SearchIndex for OpenSearchIndex {
                         // Mime type for files
                         "mime": { "type": "keyword" },
                         // Full text file/folder/link name search
-                        "name" : { "type" : "text", "analyzer": "edge_ngram_analyzer" },
+                        "name" : {
+                            "type": "text",
+                            "analyzer": "edge_ngram_analyzer",
+                            "search_analyzer": "search_analyzer"
+                        },
                         // Full text file/link value content search
                         "content" : { "type" : "text" },
                         // Created at date search
@@ -352,16 +417,13 @@ impl SearchIndex for OpenSearchIndex {
         query: SearchRequest,
         folder_children: Option<Vec<FolderId>>,
     ) -> Result<SearchResults, SearchError> {
-        let offset = query.offset;
         let query = create_opensearch_query(query, scope, folder_children);
-
         tracing::debug!(%query, "searching with query");
 
         // Search for field in content
         let response = self
             .client
             .search(SearchParts::Index(&[&self.search_index.0]))
-            .from(offset.unwrap_or(0) as i64)
             .body(query)
             .send()
             .await
@@ -435,10 +497,10 @@ impl SearchIndex for OpenSearchIndex {
     }
 
     async fn add_data(&self, data: Vec<SearchIndexData>) -> Result<(), SearchError> {
-        let mapped_data: Vec<JsonBody<OsSearchIndexData>> = data
+        let mapped_data: Vec<JsonBody<BulkIndexEntry>> = data
             .into_iter()
-            .map(|data| {
-                JsonBody::new(OsSearchIndexData {
+            .flat_map(|data| {
+                let data = Box::new(OsSearchIndexData {
                     ty: data.ty,
                     folder_id: data.folder_id,
                     document_box: data.document_box,
@@ -449,8 +511,11 @@ impl SearchIndex for OpenSearchIndex {
                     created_at: data.created_at.to_rfc3339(),
                     created_by: data.created_by,
                     pages: data.pages,
-                })
+                });
+
+                [BulkIndexEntry::Index {}, BulkIndexEntry::Document { data }]
             })
+            .map(JsonBody::new)
             .collect();
 
         // Index a file
@@ -465,7 +530,6 @@ impl SearchIndex for OpenSearchIndex {
                 tracing::error!(?error, "failed to bulk add data");
                 OpenSearchSearchError::AddData
             })?;
-
         let status_code = result.status_code();
 
         let response = result.text().await.map_err(|error| {
@@ -500,23 +564,6 @@ impl SearchIndex for OpenSearchIndex {
         // Nothing to update
         if items.is_empty() {
             return Ok(());
-        }
-
-        /// Structure for creating bulk update "update" or "doc" entries for serialization
-        #[derive(Serialize)]
-        enum BulkUpdateEntry<'a> {
-            /// Update query
-            #[serde(rename = "update")]
-            Update {
-                /// ID of the document to update
-                _id: String,
-            },
-            /// Data to update the document with
-            #[serde(rename = "doc")]
-            Document {
-                #[serde(flatten)]
-                data: &'a OsUpdateSearchIndexData,
-            },
         }
 
         // Create the updates
@@ -656,6 +703,30 @@ impl OpenSearchIndex {
 
         Ok(response.hits.hits.into_iter().map(|hit| hit._id).collect())
     }
+
+    /// For use within tests, performs a refresh on the search index so that
+    /// indexed data is available immediately for test assertions
+    pub async fn refresh_and_wait(&self) -> Result<(), OpenSearchSearchError> {
+        let response = self
+            .client
+            .indices()
+            .refresh(opensearch::indices::IndicesRefreshParts::Index(&[&self
+                .search_index
+                .0]))
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::error!(?error, "failed to search index file");
+                OpenSearchSearchError::SearchIndex
+            })?;
+
+        let _response: serde_json::Value = response.json().await.map_err(|error| {
+            tracing::error!(?error, "failed to get file search response");
+            OpenSearchSearchError::SearchIndex
+        })?;
+
+        Ok(())
+    }
 }
 
 /// Updates data within the search index
@@ -688,12 +759,11 @@ pub fn create_opensearch_query(
         if req.include_name {
             // Match name of documents
             should.push(json!({
-                "term": {
+                "match": {
                     "name": {
-                        "value": query,
+                        "query": query,
                         "boost": 2,
                         "_name": "name_match_exact",
-                        "case_insensitive": true
                     }
                 }
             }));
@@ -845,12 +915,8 @@ pub fn create_opensearch_file_query(
         "query": {
             "bool": {
                 "filter": [
-                    {
-                        "term": { "document_box": scope }
-                    },
-                    {
-                        "term": { "item_id": file_id }
-                    }
+                    { "term": { "document_box": scope } },
+                    { "term": { "item_id": file_id } }
                 ],
                 "should": [
                     {
