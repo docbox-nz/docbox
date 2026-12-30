@@ -103,6 +103,7 @@ impl Stream for ImageStream {
 
 /// Downloads an image file from a href relative to the `base_url`
 pub async fn download_image_href<D: UrlValidation>(
+    validation: &D,
     client: &reqwest::Client,
     url: ResolvedUri<'_>,
 ) -> Result<(ImageStream, Mime), DownloadImageError> {
@@ -121,7 +122,7 @@ pub async fn download_image_href<D: UrlValidation>(
 
         ResolvedUri::Absolute(url) => {
             debug!(%url, "requesting remote image");
-            download_image::<D>(client, url).await
+            download_image(validation, client, url).await
         }
     }
 }
@@ -130,11 +131,12 @@ pub async fn download_image_href<D: UrlValidation>(
 /// is an image before attempting to stream the download bytes. Will
 /// error if the content-type is missing or not an image/* type
 async fn download_image<D: UrlValidation>(
+    validation: &D,
     client: &reqwest::Client,
     url: Url,
 ) -> Result<(ImageStream, Mime), DownloadImageError> {
     // Request page at URL
-    let (response, _redirects) = get_request::<D>(client, url).await?;
+    let (response, _redirects) = get_request(validation, client, url).await?;
 
     let headers = response.headers();
     let content_type = headers

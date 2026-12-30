@@ -14,13 +14,17 @@
 //! * `DOCBOX_WEB_SCRAPE_METADATA_CACHE_CAPACITY` - Maximum amount of metadata to cache at once
 //! * `DOCBOX_WEB_SCRAPE_METADATA_CONNECT_TIMEOUT` - Timeout when connecting while scraping
 //! * `DOCBOX_WEB_SCRAPE_METADATA_READ_TIMEOUT` - Timeout when reading responses from scraping
+//! * `DOCBOX_WEB_SCRAPE_DISABLE_IPV6` - Whether IPv6 support should be disabled for the scraper
 
 use document::{determine_best_favicon, get_website_metadata};
 use download_image::{download_image_href, resolve_full_url};
 use mime::Mime;
 use reqwest::{Proxy, redirect::Policy};
 use serde::{Deserialize, Serialize};
-use std::{str::FromStr, time::Duration};
+use std::{
+    str::{FromStr, ParseBoolError},
+    time::Duration,
+};
 use thiserror::Error;
 use url_validation::TokioDomainResolver;
 
@@ -33,7 +37,9 @@ mod url_validation;
 pub use document::Favicon;
 pub use reqwest::Url;
 
-use crate::{document::is_allowed_robots_txt, download_image::ImageStream};
+use crate::{
+    document::is_allowed_robots_txt, download_image::ImageStream, url_validation::ReqwestDnsAdapter,
+};
 
 /// Configuration for the website metadata service
 #[derive(Debug, Deserialize, Serialize)]
@@ -55,6 +61,11 @@ pub struct WebsiteMetaServiceConfig {
     ///
     /// Default: 10s
     pub metadata_read_timeout: Duration,
+
+    /// Whether to disallow scraping IPv6 addresses (Both user provided and resolved via DNS)
+    ///
+    /// Default: false
+    pub disable_ipv6: bool,
 }
 
 /// Errors that could occur when loading the configuration
@@ -66,6 +77,9 @@ pub enum WebsiteMetaServiceConfigError {
     /// Provided read timeout was an invalid number
     #[error("DOCBOX_WEB_SCRAPE_METADATA_READ_TIMEOUT must be a number in seconds")]
     InvalidMetadataReadTimeout(<u64 as FromStr>::Err),
+    /// Invalid bool provided
+    #[error("failed to parse DOCBOX_WEB_SCRAPE_DISABLE_IPV6")]
+    InvalidDisableIpv6(ParseBoolError),
 }
 
 impl Default for WebsiteMetaServiceConfig {
@@ -75,6 +89,7 @@ impl Default for WebsiteMetaServiceConfig {
             https_proxy: None,
             metadata_connect_timeout: Duration::from_secs(5),
             metadata_read_timeout: Duration::from_secs(10),
+            disable_ipv6: false,
         }
     }
 }
@@ -107,6 +122,14 @@ impl WebsiteMetaServiceConfig {
             config.metadata_read_timeout = Duration::from_secs(metadata_read_timeout);
         }
 
+        let disable_ipv6 = std::env::var("DOCBOX_WEB_SCRAPE_DISABLE_IPV6")
+            .ok()
+            .map(|value| value.parse::<bool>())
+            .transpose()
+            .map_err(WebsiteMetaServiceConfigError::InvalidDisableIpv6)?
+            .unwrap_or_default();
+
+        config.disable_ipv6 = disable_ipv6;
         Ok(config)
     }
 }
@@ -114,6 +137,7 @@ impl WebsiteMetaServiceConfig {
 /// Service for looking up website metadata and storing a cached value
 pub struct WebsiteMetaService {
     client: reqwest::Client,
+    validation: TokioDomainResolver,
 }
 
 /// Metadata resolved from a scraped website
@@ -162,7 +186,12 @@ impl WebsiteMetaService {
     /// specific use case which is prevented by it
     #[deprecated]
     pub fn from_client(client: reqwest::Client) -> Self {
-        Self { client }
+        Self {
+            client,
+            validation: TokioDomainResolver {
+                disable_ipv6: false,
+            },
+        }
     }
 
     /// Create a web scraper from the provided config
@@ -177,6 +206,10 @@ impl WebsiteMetaService {
             builder = builder.proxy(Proxy::https(https_proxy)?);
         }
 
+        let resolver = TokioDomainResolver {
+            disable_ipv6: config.disable_ipv6,
+        };
+
         let client = builder
             .user_agent("DocboxLinkBot")
             .connect_timeout(config.metadata_connect_timeout)
@@ -185,16 +218,19 @@ impl WebsiteMetaService {
             .redirect(Policy::none())
             // Enforce our custom tokio lookup_host based resolver to ensure
             // consistency when blocking requests
-            .dns_resolver(TokioDomainResolver)
+            .dns_resolver(ReqwestDnsAdapter(resolver))
             .build()?;
 
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            validation: resolver,
+        })
     }
 
     /// Resolves the metadata for the website at the provided URL
     pub async fn resolve_website(&self, url: &Url) -> Option<ResolvedWebsiteMetadata> {
         // Check that the site allows scraping based on its robots.txt
-        let is_allowed_scraping = is_allowed_robots_txt::<TokioDomainResolver>(&self.client, url)
+        let is_allowed_scraping = is_allowed_robots_txt(&self.validation, &self.client, url)
             .await
             .unwrap_or(false);
 
@@ -203,7 +239,7 @@ impl WebsiteMetaService {
         }
 
         // Get the website metadata
-        let res = match get_website_metadata::<TokioDomainResolver>(&self.client, url).await {
+        let res = match get_website_metadata(&self.validation, &self.client, url).await {
             Ok(value) => value,
             Err(error) => {
                 tracing::error!(?error, "failed to get website metadata");
@@ -263,10 +299,9 @@ impl WebsiteMetaService {
     pub async fn resolve_image(&self, url: &Url, image: &str) -> Option<ResolvedImage> {
         let image_url = resolve_full_url(url, image).ok()?;
 
-        let (stream, content_type) =
-            download_image_href::<TokioDomainResolver>(&self.client, image_url)
-                .await
-                .ok()?;
+        let (stream, content_type) = download_image_href(&self.validation, &self.client, image_url)
+            .await
+            .ok()?;
 
         Some(ResolvedImage {
             content_type,

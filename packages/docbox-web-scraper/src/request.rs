@@ -24,6 +24,7 @@ pub enum RequestError {
 }
 
 pub async fn get_request<D: UrlValidation>(
+    validation: &D,
     client: &reqwest::Client,
     url: Url,
 ) -> Result<(Response, usize), RequestError> {
@@ -31,7 +32,7 @@ pub async fn get_request<D: UrlValidation>(
     let mut current_url = url;
 
     while redirect_attempts > 0 {
-        let is_allowed = D::is_allowed_url(&current_url).await;
+        let is_allowed = validation.is_allowed_url(&current_url).await;
         if !is_allowed {
             tracing::warn!("skipping request for disallowed url: {current_url}");
             return Err(RequestError::DisallowedUrl);
@@ -137,14 +138,18 @@ mod tests {
     struct MockUrlValidation;
 
     impl UrlValidation for MockUrlValidation {
-        async fn is_allowed_url(url: &Url) -> bool {
+        async fn is_allowed_url(&self, url: &Url) -> bool {
             // We need at least one address locally that we can visit
             // in order to run the mock server
             if url.host_str().unwrap() == "127.0.0.1" {
                 return true;
             }
 
-            TokioDomainResolver::is_allowed_url(url).await
+            TokioDomainResolver {
+                disable_ipv6: false,
+            }
+            .is_allowed_url(url)
+            .await
         }
     }
 
@@ -167,7 +172,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let (_response, redirects) = get_request::<MockUrlValidation>(&client, url_1)
+        let (_response, redirects) = get_request(&MockUrlValidation, &client, url_1)
             .await
             .unwrap();
 
@@ -184,7 +189,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let error = get_request::<MockUrlValidation>(&client, url)
+        let error = get_request(&MockUrlValidation, &client, url)
             .await
             .unwrap_err();
 
@@ -205,7 +210,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let error = get_request::<MockUrlValidation>(&client, url_1)
+        let error = get_request(&MockUrlValidation, &client, url_1)
             .await
             .unwrap_err();
 
