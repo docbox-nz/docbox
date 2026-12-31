@@ -8,24 +8,39 @@ use url::{Host, Url};
 
 /// Domain resolution trait, allows using a mock domain
 /// resolver for tests
-pub(crate) trait DomainResolver {
-    async fn resolve_domain(
+pub(crate) trait DomainResolver: Send + Sync + 'static {
+    fn resolve_domain(
+        &self,
         host: &str,
         port: u16,
-    ) -> std::io::Result<impl Iterator<Item = SocketAddr>>;
+    ) -> impl Future<Output = std::io::Result<impl Iterator<Item = SocketAddr>>> + Send + Sync;
+
+    fn allow_ipv6(&self) -> bool {
+        true
+    }
 }
 
 /// Domain resolver backed by tokio's resolution
-pub struct TokioDomainResolver;
+#[derive(Default, Clone, Copy)]
+pub struct TokioDomainResolver {
+    /// Whether to disable / exclude IPv6 addresses
+    pub disable_ipv6: bool,
+}
 
-impl reqwest::dns::Resolve for TokioDomainResolver {
+/// Adapter for resolving and validating requests using the provided [`DomainResolver`]
+///
+/// Ensures the resolved addresses never contain the disallowed address values by
+/// filtering them using [`resolve_allowed_addresses`]
+pub struct ReqwestDnsAdapter<D: DomainResolver + Clone>(pub D);
+
+impl<D: DomainResolver + Clone> reqwest::dns::Resolve for ReqwestDnsAdapter<D> {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        let name_str = name.as_str();
-        let host_with_port = format!("{}:0", name_str);
+        let resolver = self.0.clone();
 
         Box::pin(async move {
-            let resolved = tokio::net::lookup_host(host_with_port).await?;
-            let resolved: Vec<SocketAddr> = resolved.collect();
+            let resolver = resolver;
+            let name = name;
+            let resolved = resolve_allowed_addresses(&resolver, name.as_str(), 0).await?;
 
             Ok(Box::new(resolved.into_iter()) as reqwest::dns::Addrs)
         })
@@ -34,10 +49,15 @@ impl reqwest::dns::Resolve for TokioDomainResolver {
 
 impl DomainResolver for TokioDomainResolver {
     async fn resolve_domain(
+        &self,
         host: &str,
         port: u16,
     ) -> std::io::Result<impl Iterator<Item = SocketAddr>> {
         tokio::net::lookup_host(format!("{host}:{port}")).await
+    }
+
+    fn allow_ipv6(&self) -> bool {
+        !self.disable_ipv6
     }
 }
 
@@ -45,12 +65,23 @@ const ALLOWED_SCHEMES: &[&str] = &["http", "https"];
 
 /// Validator ensuring the URL is an allowed url for fetching
 pub(crate) trait UrlValidation {
-    async fn is_allowed_url(url: &Url) -> bool;
+    async fn is_allowed_url(&self, url: &Url) -> bool;
 }
 
 impl UrlValidation for TokioDomainResolver {
-    async fn is_allowed_url(url: &Url) -> bool {
-        is_allowed_url::<TokioDomainResolver>(url).await
+    async fn is_allowed_url(&self, url: &Url) -> bool {
+        is_allowed_url(self, url).await
+    }
+}
+
+/// Check whether the provided `addr` is allowed (is a global address)
+///
+/// `allow_ipv6` determines whether a IPv6 is acceptable
+fn is_allowed_socket_addr(addr: &SocketAddr, allow_ipv6: bool) -> bool {
+    let ip = addr.ip();
+    match ip {
+        std::net::IpAddr::V4(addr) => is_ipv4_global(addr),
+        std::net::IpAddr::V6(addr) => allow_ipv6 && is_ipv6_global(addr),
     }
 }
 
@@ -64,7 +95,7 @@ impl UrlValidation for TokioDomainResolver {
 /// This assures that the scraper does not attempt to perform requests against
 /// internal addresses as that could be exploited to perform server side request
 /// forgery
-pub async fn is_allowed_url<D: DomainResolver>(url: &Url) -> bool {
+pub async fn is_allowed_url<D: DomainResolver>(resolver: &D, url: &Url) -> bool {
     let host = match url.host() {
         Some(value) => value,
         None => return false,
@@ -87,37 +118,31 @@ pub async fn is_allowed_url<D: DomainResolver>(url: &Url) -> bool {
         Host::Ipv4(_) | Host::Ipv6(_) => return false,
     };
 
-    // Resolve host IP address
-    let host_addresses = match D::resolve_domain(domain, port).await {
+    // Resolve host address
+    let host_addresses = match resolve_allowed_addresses(resolver, domain, port).await {
         Ok(value) => value,
         // Consider resolution failure as a not allowed address
         Err(_) => return false,
     };
 
-    let mut any_valid = false;
+    // Failure if none of the addresses were allowed
+    !host_addresses.is_empty()
+}
 
-    for addr in host_addresses {
-        let ip = addr.ip();
+/// Resolves the provided domain, filters the output to only include valid allowed addresses
+pub async fn resolve_allowed_addresses<D: DomainResolver>(
+    resolver: &D,
+    host: &str,
+    port: u16,
+) -> std::io::Result<Vec<SocketAddr>> {
+    let allow_ipv6 = resolver.allow_ipv6();
+    let host_addresses: Vec<SocketAddr> = resolver
+        .resolve_domain(host, port)
+        .await?
+        .filter(|addr| is_allowed_socket_addr(addr, allow_ipv6))
+        .collect();
 
-        match ip {
-            std::net::IpAddr::V4(addr) => {
-                if !is_ipv4_global(addr) {
-                    return false;
-                }
-
-                any_valid = true;
-            }
-            std::net::IpAddr::V6(addr) => {
-                if !is_ipv6_global(addr) {
-                    return false;
-                }
-
-                any_valid = true;
-            }
-        }
-    }
-
-    any_valid
+    Ok(host_addresses)
 }
 
 /// Sourced from the unstable rust standard library [`Ipv4Addr::is_global`]
@@ -186,16 +211,22 @@ fn is_ipv6_global(addr: Ipv6Addr) -> bool {
 
 #[cfg(test)]
 mod test {
-    use crate::url_validation::is_allowed_url;
-    use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+    use crate::url_validation::{ReqwestDnsAdapter, is_allowed_socket_addr, is_allowed_url};
+    use reqwest::dns::Resolve;
+    use std::{
+        net::{Ipv4Addr, SocketAddr, SocketAddrV4},
+        str::FromStr,
+    };
     use url::Url;
 
     use super::DomainResolver;
 
+    #[derive(Clone)]
     struct MockDomainResolver;
 
     impl DomainResolver for MockDomainResolver {
         async fn resolve_domain(
+            &self,
             host: &str,
             port: u16,
         ) -> std::io::Result<impl Iterator<Item = std::net::SocketAddr>> {
@@ -227,6 +258,22 @@ mod test {
         }
     }
 
+    struct MockDomainResolverNoIpv6;
+
+    impl DomainResolver for MockDomainResolverNoIpv6 {
+        async fn resolve_domain(
+            &self,
+            host: &str,
+            port: u16,
+        ) -> std::io::Result<impl Iterator<Item = SocketAddr>> {
+            MockDomainResolver.resolve_domain(host, port).await
+        }
+
+        fn allow_ipv6(&self) -> bool {
+            false
+        }
+    }
+
     #[tokio::test]
     async fn test_attempt_local_ip() {
         // All local hosts should be rejected
@@ -238,9 +285,54 @@ mod test {
             "http://10.0.0.0",
             "https://10.0.0.0",
             "http://192.168.0.1",
-            "https://192.168.0.1",
+            // Cloud metadata / link-local
+            "http://169.254.169.254",
+            // IPv6 loopback & unspecified
+            "http://[::1]",
+            "https://[::1]",
+            "http://[::]",
+            "https://[::]",
+            // IPv6 unique local addresses (ULA: fc00::/7)
+            "http://[fc00::1]",
+            "https://[fc00::1]",
+            "http://[fd00::1]",
+            "https://[fd00::1]",
+            "http://[fd12:3456:789a::1]",
+            "http://[fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]",
+            // IPv6 link-local (fe80::/10)
+            "http://[fe80::1]",
+            "https://[fe80::1]",
+            "http://[febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff]",
+            // IPv6 site-local (deprecated, fec0::/10)
+            "http://[fec0::1]",
+            "http://[feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]",
+            // IPv6 multicast (ff00::/8)
+            "http://[ff02::1]",
+            "http://[ff02::2]",
+            "http://[ff05::1:3]",
+            "http://[ff0e::1]",
+            // IPv4-mapped IPv6 (::ffff:0:0/96)
+            "http://[::ffff:127.0.0.1]",
+            "https://[::ffff:127.0.0.1]",
+            "http://[::ffff:10.0.0.1]",
+            "http://[::ffff:192.168.0.1]",
+            "http://[::ffff:169.254.169.254]",
+            "http://[::ffff:0.0.0.0]",
+            // IPv4-compatible IPv6 (deprecated ::/96) & NAT64/DNS64 (64:ff9b::/96)
+            "http://[::127.0.0.1]",
+            "http://[64:ff9b::127.0.0.1]",
+            "http://[64:ff9b::10.0.0.1]",
+            "http://[64:ff9b:1::127.0.0.1]",
+            // Discard-only (100::/64) & documentation/benchmarking ranges
+            "http://[100::1]",
+            "http://[2001:db8::1]",
+            "http://[2001:2::1]",
+            // Teredo (2001::/32) & 6to4 (2002::/16)
+            "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]",
+            "http://[2002:7f00:1::]",
+            "http://[2002:0a00:0001::]",
         ] {
-            assert!(!is_allowed_url::<MockDomainResolver>(&Url::parse(host).unwrap()).await);
+            assert!(!is_allowed_url(&MockDomainResolver, &Url::parse(host).unwrap()).await);
         }
     }
 
@@ -248,7 +340,7 @@ mod test {
     async fn test_attempt_local_host() {
         // All local hosts should be rejected
         for host in ["http://localhost", "https://localhost"] {
-            assert!(!is_allowed_url::<MockDomainResolver>(&Url::parse(host).unwrap()).await);
+            assert!(!is_allowed_url(&MockDomainResolver, &Url::parse(host).unwrap()).await);
         }
     }
 
@@ -263,14 +355,13 @@ mod test {
             "https://example.net",
             "http://example.net",
         ] {
-            assert!(is_allowed_url::<MockDomainResolver>(&Url::parse(host).unwrap()).await);
+            assert!(is_allowed_url(&MockDomainResolver, &Url::parse(host).unwrap()).await);
         }
     }
 
     /// Checks that domains that point to local addresses are disallowed
     #[tokio::test]
     async fn test_attempt_bad_public_host() {
-        // All public hosts should be allowed
         for host in [
             "https://local.example.com",
             "http://local.example.com",
@@ -279,7 +370,7 @@ mod test {
             "https://local.example.net",
             "http://local.example.net",
         ] {
-            assert!(!is_allowed_url::<MockDomainResolver>(&Url::parse(host).unwrap()).await);
+            assert!(!is_allowed_url(&MockDomainResolver, &Url::parse(host).unwrap()).await);
         }
     }
 
@@ -287,7 +378,7 @@ mod test {
     #[tokio::test]
     async fn test_attempt_allowed_host_schemas() {
         for host in ["http://example.com", "https://example.com"] {
-            assert!(is_allowed_url::<MockDomainResolver>(&Url::parse(host).unwrap()).await);
+            assert!(is_allowed_url(&MockDomainResolver, &Url::parse(host).unwrap()).await);
         }
     }
 
@@ -306,7 +397,65 @@ mod test {
             "blob://example.com",
             "scp://example.com",
         ] {
-            assert!(!is_allowed_url::<MockDomainResolver>(&Url::parse(host).unwrap()).await);
+            assert!(!is_allowed_url(&MockDomainResolver, &Url::parse(host).unwrap()).await);
+        }
+    }
+
+    /// Checks that ipv6 are denied
+    #[tokio::test]
+    async fn test_attempt_disallowed_ipv6() {
+        for host in [
+            "https://[::1]",                    // Loopback
+            "https://[::]",                     // Unspecified
+            "https://[fe80::1]",                // Link-local unicast
+            "https://[fc00::1]",                // Unique local (ULA, RFC 4193)
+            "https://[fd12:3456:789a::1]",      // Unique local with /48 prefix
+            "https://[::ffff:127.0.0.1]",       // IPv4-mapped loopback
+            "https://[::ffff:169.254.169.254]", // IPv4-mapped link-local (metadata)
+            "https://[ff02::1]",                // Link-local multicast
+            "https://[2002:7f00:1::]",          // 6to4 encoding loopback
+        ] {
+            assert!(!is_allowed_url(&MockDomainResolverNoIpv6, &Url::parse(host).unwrap()).await);
+        }
+    }
+
+    /// Checks all hosts that resolve to local addresses are removed from the results
+    #[tokio::test]
+    async fn test_reqwest_dns_adapter_exclusion() {
+        let adapter = ReqwestDnsAdapter(MockDomainResolver);
+        for host in [
+            "local.example.com",
+            "local.example.com",
+            "local.example.org",
+            "local.example.org",
+            "local.example.net",
+            "local.example.net",
+        ] {
+            let name = reqwest::dns::Name::from_str(host).unwrap();
+            let resolved: Vec<_> = adapter.resolve(name).await.unwrap().collect();
+            assert!(resolved.is_empty());
+        }
+    }
+
+    /// Checks all hosts that resolved from the adapter are non local
+    #[tokio::test]
+    async fn test_reqwest_dns_adapter_safe() {
+        let adapter = ReqwestDnsAdapter(MockDomainResolver);
+        for host in [
+            "https://example.com",
+            "http://example.com",
+            "https://example.org",
+            "http://example.org",
+            "https://example.net",
+            "http://example.net",
+        ] {
+            let name = reqwest::dns::Name::from_str(host).unwrap();
+            let resolved: Vec<_> = adapter.resolve(name).await.unwrap().collect();
+            assert!(!resolved.is_empty());
+
+            for addr in resolved {
+                assert!(is_allowed_socket_addr(&addr, true));
+            }
         }
     }
 }

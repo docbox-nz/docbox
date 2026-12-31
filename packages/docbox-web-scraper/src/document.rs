@@ -77,6 +77,7 @@ pub enum WebsiteMetadataParseError {
 /// Connects to a website reading the HTML contents, extracts the metadata
 /// required from the <head/> element
 pub async fn get_website_metadata<D: UrlValidation>(
+    validation: &D,
     client: &reqwest::Client,
     url: &Url,
 ) -> Result<WebsiteMetadata, WebsiteMetadataError> {
@@ -92,7 +93,7 @@ pub async fn get_website_metadata<D: UrlValidation>(
     }
 
     // Request page at URL
-    let (response, _redirects) = get_request::<D>(client, url).await?;
+    let (response, _redirects) = get_request(validation, client, url).await?;
 
     // Read response text
     let text = response
@@ -116,6 +117,7 @@ pub enum RobotsTxtError {
 /// Attempts to read the robots.txt file for the website to determine if
 /// scraping is allowed
 pub async fn is_allowed_robots_txt<D: UrlValidation>(
+    validation: &D,
     client: &reqwest::Client,
     url: &Url,
 ) -> Result<bool, RobotsTxtError> {
@@ -127,7 +129,7 @@ pub async fn is_allowed_robots_txt<D: UrlValidation>(
     url.set_path("/robots.txt");
 
     // Request page at URL
-    let (response, _redirects) = get_request::<D>(client, url).await?;
+    let (response, _redirects) = get_request(validation, client, url).await?;
 
     // Read response text
     let robots_txt = response
