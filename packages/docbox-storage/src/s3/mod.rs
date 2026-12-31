@@ -28,7 +28,6 @@ use aws_sdk_s3::{
         put_object::PutObjectError,
     },
     presigning::{PresignedRequest, PresigningConfig},
-    primitives::ByteStream,
     types::{
         BucketLifecycleConfiguration, BucketLocationConstraint, CorsConfiguration, CorsRule,
         CreateBucketConfiguration, LifecycleExpiration, LifecycleRule, LifecycleRuleFilter,
@@ -37,12 +36,15 @@ use aws_sdk_s3::{
 };
 use bytes::Bytes;
 use chrono::{DateTime, TimeDelta, Utc};
-use futures::Stream;
 use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt::Debug, time::Duration};
 use thiserror::Error;
 
+pub use aws_file_stream::AwsFileStream;
+
 type S3Client = aws_sdk_s3::Client;
+
+mod aws_file_stream;
 
 /// Configuration for the S3 storage layer
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
@@ -727,7 +729,7 @@ impl StorageLayerImpl for S3StorageLayer {
             })?;
 
         let stream = FileStream {
-            stream: Box::pin(AwsFileStream { inner: object.body }),
+            stream: Box::pin(AwsFileStream::from(object.body)),
         };
 
         Ok(stream)
@@ -750,30 +752,5 @@ impl StorageLayerImpl for S3StorageLayer {
             "m1_storage_lifecycle_rules" => self.m1_storage_lifecycle_rules().await,
             _ => Ok(()),
         }
-    }
-}
-
-/// File stream based on the AWS [ByteStream] type
-pub struct AwsFileStream {
-    inner: ByteStream,
-}
-
-impl AwsFileStream {
-    /// Get the underlying stream
-    pub fn into_inner(self) -> ByteStream {
-        self.inner
-    }
-}
-
-impl Stream for AwsFileStream {
-    type Item = std::io::Result<Bytes>;
-
-    fn poll_next(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Self::Item>> {
-        let this = self.get_mut();
-        let inner = std::pin::Pin::new(&mut this.inner);
-        inner.poll_next(cx).map_err(std::io::Error::other)
     }
 }
