@@ -212,10 +212,13 @@ where
         })?;
 
         // Extract open search access
-        let factory: &Box<dyn StorageBackendFactory> = parts.extensions.get().ok_or_else(|| {
-            tracing::error!("storage layer is missing");
-            HttpCommonError::ServerError
-        })?;
+        let factory = parts
+            .extensions
+            .get::<Arc<dyn StorageBackendFactory>>()
+            .ok_or_else(|| {
+                tracing::error!("storage layer is missing");
+                HttpCommonError::ServerError
+            })?;
 
         // Create tenant storage layer
         let storage = factory.create_layer(tenant.storage_layer_options());

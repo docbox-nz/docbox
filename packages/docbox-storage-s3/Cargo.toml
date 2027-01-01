@@ -1,0 +1,53 @@
+[package]
+name = "docbox-storage-s3"
+version = "0.1.0"
+edition = "2024"
+description = "Docbox storage layer - S3 backend"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+docbox-storage.workspace = true
+
+# Futures streams
+futures.workspace = true
+
+# Error handling
+thiserror.workspace = true
+
+# Serialization
+serde.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# AWS Config
+aws-config.workspace = true
+
+# S3 SDK
+aws-sdk-s3 = { version = "1.165.0", default-features = false, features = [
+  "default-https-client",
+  "rt-tokio",
+  "sigv4a",
+] }
+
+# Not used: Used to enable the "byte-stream-poll-next" feature, used for the storage
+# implementation to implement stream
+aws-smithy-types = { version = "1.10.0", features = ["byte-stream-poll-next", "rt-tokio"] }
+
+# Bytes
+bytes.workspace = true
+
+# Date time
+chrono.workspace = true
+
+itertools.workspace = true
+async-trait.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+reqwest.workspace = true
+docbox-storage-test-supports.workspace = true

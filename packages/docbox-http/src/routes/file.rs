@@ -735,12 +735,9 @@ pub async fn get_raw_presigned(
         })?;
 
     Ok(Json(PresignedDownloadResponse {
-        method: signed_request.method().to_string(),
-        uri: signed_request.uri().to_string(),
-        headers: signed_request
-            .headers()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect(),
+        method: signed_request.method,
+        uri: signed_request.uri,
+        headers: signed_request.headers,
         expires_at,
     }))
 }
@@ -1029,12 +1026,9 @@ pub async fn get_generated_raw_presigned(
         .map_err(|_| HttpCommonError::ServerError)?;
 
     Ok(Json(PresignedDownloadResponse {
-        method: signed_request.method().to_string(),
-        uri: signed_request.uri().to_string(),
-        headers: signed_request
-            .headers()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect(),
+        method: signed_request.method,
+        uri: signed_request.uri,
+        headers: signed_request.headers,
         expires_at,
     }))
 }

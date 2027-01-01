@@ -1,10 +1,6 @@
-use crate::{
-    CreateBucketOutcome, FileStream, StorageLayerError, UploadFileOptions, UploadFileTag,
-    backend::StorageBackend,
-};
 use async_trait::async_trait;
 use aws_sdk_s3::{
-    presigning::{PresignedRequest, PresigningConfig},
+    presigning::PresigningConfig,
     types::{
         BucketLifecycleConfiguration, BucketLocationConstraint, CorsConfiguration, CorsRule,
         CreateBucketConfiguration, LifecycleExpiration, LifecycleRule, LifecycleRuleFilter,
@@ -13,6 +9,11 @@ use aws_sdk_s3::{
 };
 use bytes::Bytes;
 use chrono::{DateTime, TimeDelta, Utc};
+use docbox_storage::{
+    CreateBucketOutcome, FileStream, PresignedRequest, StorageBackend, StorageLayerError,
+    UploadFileOptions, UploadFileTag,
+};
+use itertools::Itertools;
 use std::{error::Error, time::Duration};
 
 use super::S3Client;
@@ -20,6 +21,17 @@ use super::aws_file_stream::AwsFileStream;
 use super::error::S3StorageError;
 
 const MIGRATION_NAMES: &[&str] = &["m1_storage_lifecycle_rules"];
+
+fn map_presigned_request(req: aws_sdk_s3::presigning::PresignedRequest) -> PresignedRequest {
+    PresignedRequest {
+        method: req.method().to_string(),
+        uri: req.uri().to_string(),
+        headers: req
+            .headers()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect(),
+    }
+}
 
 /// Storage layer backend by a S3 compatible service
 #[derive(Clone)]
@@ -246,8 +258,6 @@ impl StorageBackend for S3StorageLayer {
         options: UploadFileOptions,
     ) -> Result<(), StorageLayerError> {
         let tagging = options.tags.map(|tags| {
-            use itertools::Itertools;
-
             tags.into_iter()
                 .map(|tag| match tag {
                     UploadFileTag::ExpireDays1 => "expire=1d",
@@ -309,7 +319,7 @@ impl StorageBackend for S3StorageLayer {
                 S3StorageError::PutObjectPresigned(error)
             })?;
 
-        Ok((result, expires_at))
+        Ok((map_presigned_request(result), expires_at))
     }
 
     #[tracing::instrument(skip(self))]
@@ -341,7 +351,7 @@ impl StorageBackend for S3StorageLayer {
                 S3StorageError::GetObjectPresigned(error)
             })?;
 
-        Ok((result, expires_at))
+        Ok((map_presigned_request(result), expires_at))
     }
 
     #[tracing::instrument(skip(self))]

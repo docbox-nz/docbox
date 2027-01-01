@@ -1,11 +1,8 @@
 use aws_config::SdkConfig;
 use aws_sdk_s3::config::Credentials;
 
-use crate::{
-    StorageBackend,
-    backend_factory::{StorageBackendFactory, StorageLayerOptions},
-    s3::{S3Endpoint, S3StorageLayerFactoryConfig, layer::S3StorageLayer},
-};
+use crate::{S3Endpoint, S3StorageLayerFactoryConfig, layer::S3StorageLayer};
+use docbox_storage::{StorageBackend, StorageBackendFactory, StorageLayerOptions};
 
 use super::S3Client;
 

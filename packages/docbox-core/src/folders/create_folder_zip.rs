@@ -202,12 +202,9 @@ pub async fn create_folder_zip(
         .map_err(CreateFolderZipError::CreateZipDownload)?;
 
     Ok(CreateFolderZipDownloadResponse {
-        method: signed_request.method().to_string(),
-        uri: signed_request.uri().to_string(),
-        headers: signed_request
-            .headers()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect(),
+        method: signed_request.method,
+        uri: signed_request.uri,
+        headers: signed_request.headers,
         expires_at,
     })
 }

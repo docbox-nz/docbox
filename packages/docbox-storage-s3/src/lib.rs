@@ -1,3 +1,6 @@
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 //! # S3 Storage Backend
 //!
 //! Storage backend backed by a [S3](https://docs.aws.amazon.com/s3/) compatible storage solution (AWS S3, RustFS, MinIO, ...etc)
@@ -10,7 +13,7 @@
 //! * `DOCBOX_S3_ACCESS_KEY_SECRET` - Access key secret when using a custom S3 endpoint
 
 pub use aws_file_stream::AwsFileStream;
-pub use config::{S3Endpoint, S3StorageLayerFactoryConfig, S3StorageLayerFactoryConfigError};
+pub use config::{S3Endpoint, S3StorageLayerFactoryConfig};
 
 pub use error::S3StorageError;
 pub use factory::S3StorageLayerFactory;

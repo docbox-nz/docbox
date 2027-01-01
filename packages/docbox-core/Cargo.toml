@@ -24,6 +24,7 @@ docbox-secrets.workspace = true
 
 # Storage access
 docbox-storage.workspace = true
+docbox-storage-s3.workspace = true
 
 # Web scraper access
 docbox-web-scraper.workspace = true

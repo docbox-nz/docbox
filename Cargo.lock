@@ -2065,6 +2065,7 @@ dependencies = [
  "docbox-search-test-supports",
  "docbox-secrets",
  "docbox-storage",
+ "docbox-storage-s3",
  "docbox-storage-test-supports",
  "docbox-web-scraper",
  "fake",
@@ -2301,12 +2302,26 @@ name = "docbox-storage"
 version = "0.8.3"
 dependencies = [
  "async-trait",
+ "bytes",
+ "bytes-utils",
+ "chrono",
+ "futures",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "docbox-storage-s3"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
  "aws-config",
  "aws-sdk-s3",
  "aws-smithy-types",
  "bytes",
- "bytes-utils",
  "chrono",
+ "docbox-storage",
  "docbox-storage-test-supports",
  "futures",
  "itertools 0.15.0",
@@ -2323,6 +2338,7 @@ version = "0.1.0"
 dependencies = [
  "aws-config",
  "docbox-storage",
+ "docbox-storage-s3",
  "testcontainers",
 ]
 

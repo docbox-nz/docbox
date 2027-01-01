@@ -1,4 +1,4 @@
-use aws_sdk_s3::presigning::PresignedRequest;
+use docbox_storage::PresignedRequest;
 use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 use reqwest::header::{HeaderName, HeaderValue};
 use std::str::FromStr;
@@ -7,11 +7,12 @@ use std::str::FromStr;
 async fn presigned_upload(request: PresignedRequest, data: &'static [u8]) {
     let client = reqwest::Client::default();
     client
-        .request(request.method().parse().unwrap(), request.uri().to_string())
+        .request(request.method.parse().unwrap(), request.uri)
         .body(data)
         .headers(
             request
-                .headers()
+                .headers
+                .iter()
                 .map(|(key, value)| {
                     (
                         HeaderName::from_str(key).unwrap(),

@@ -10,8 +10,9 @@ repository.workspace = true
 readme.workspace = true
 
 [dependencies]
-# Futures streams
+# Futures helpers
 futures.workspace = true
+async-trait.workspace = true
 
 # Error handling
 thiserror.workspace = true
@@ -22,32 +23,9 @@ serde.workspace = true
 # Logging
 tracing.workspace = true
 
-# AWS Config
-aws-config.workspace = true
-
-# S3 SDK
-aws-sdk-s3 = { version = "1.165.0", default-features = false, features = [
-  "default-https-client",
-  "rt-tokio",
-  "sigv4a",
-] }
-
-# Not used: Used to enable the "byte-stream-poll-next" feature, used for the storage
-# implementation to implement stream
-aws-smithy-types = { version = "1.10.0", features = ["byte-stream-poll-next", "rt-tokio"] }
-
 # Bytes
 bytes.workspace = true
 bytes-utils.workspace = true
 
 # Date time
 chrono.workspace = true
-
-itertools.workspace = true
-
-async-trait = "0.1.95"
-
-[dev-dependencies]
-docbox-storage-test-supports.workspace = true
-tokio = { workspace = true, features = ["full"] }
-reqwest.workspace = true

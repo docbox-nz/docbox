@@ -11,7 +11,23 @@ use aws_sdk_s3::{
         put_object::PutObjectError,
     },
 };
+use docbox_storage::StorageBackendError;
 use thiserror::Error;
+
+/// Errors that could occur when loading the S3 storage layer configuration
+#[derive(Debug, Error)]
+pub enum S3StorageLayerFactoryConfigError {
+    /// Using a custom endpoint but didn't specify the access key ID
+    #[error("cannot use DOCBOX_S3_ENDPOINT without specifying DOCBOX_S3_ACCESS_KEY_ID")]
+    MissingAccessKeyId,
+
+    /// Using a custom endpoint but didn't specify the access key secret
+    #[error("cannot use DOCBOX_S3_ENDPOINT without specifying DOCBOX_S3_ACCESS_KEY_SECRET")]
+    MissingAccessKeySecret,
+}
+
+impl StorageBackendError for S3StorageLayerFactoryConfigError {}
+
 /// User facing storage errors
 ///
 /// Should not contain the actual error types, these will be logged
@@ -102,3 +118,5 @@ pub enum S3StorageError {
     #[error("failed to put bucket lifecycle configuration: {0}")]
     PutBucketLifecycleConfiguration(SdkError<PutBucketLifecycleConfigurationError>),
 }
+
+impl StorageBackendError for S3StorageError {}

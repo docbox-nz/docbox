@@ -6,11 +6,12 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use aws_sdk_s3::presigning::PresignedRequest;
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 
-use crate::{CreateBucketOutcome, FileStream, StorageLayerError, UploadFileOptions};
+use crate::{
+    CreateBucketOutcome, FileStream, PresignedRequest, StorageLayerError, UploadFileOptions,
+};
 
 /// Core functionality that each storage backend must implement
 #[async_trait]
@@ -50,7 +51,7 @@ pub trait StorageBackend: Send + Sync + 'static {
         expires_in: Duration,
     ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError>;
 
-    /// Uploads a file to the S3 bucket for the tenant
+    /// Uploads a file
     async fn upload_file(
         &self,
         key: &str,
@@ -70,7 +71,7 @@ pub trait StorageBackend: Send + Sync + 'static {
     /// function this is treated as an [`Ok`] result
     async fn delete_file(&self, key: &str) -> Result<(), StorageLayerError>;
 
-    /// Gets a byte stream for a file from S3
+    /// Gets a byte stream for a file
     async fn get_file(&self, key: &str) -> Result<FileStream, StorageLayerError>;
 
     /// Get pending migrations for the storage layer based on the list of already applied

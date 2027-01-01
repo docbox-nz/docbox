@@ -1,7 +1,7 @@
 use aws_config::{BehaviorVersion, Region, SdkConfig};
-use docbox_storage::s3::S3StorageLayerFactory;
-use docbox_storage::s3::S3StorageLayerFactoryConfig;
 use docbox_storage::{StorageBackend, StorageBackendFactory, StorageLayerOptions};
+use docbox_storage_s3::S3StorageLayerFactory;
+use docbox_storage_s3::S3StorageLayerFactoryConfig;
 use testcontainers::{
     ContainerAsync, GenericImage, ImageExt,
     core::{IntoContainerPort, WaitFor, wait::HttpWaitStrategy},
@@ -47,7 +47,7 @@ pub async fn test_storage_factory(container: &RustFsContainer) -> Box<dyn Storag
     // Setup storage factory
     let aws_config = test_sdk_config();
 
-    let endpoint = docbox_storage::s3::S3Endpoint::Custom {
+    let endpoint = docbox_storage_s3::S3Endpoint::Custom {
         endpoint: url,
         external_endpoint: None,
         access_key_id: TEST_ACCESS_KEY.to_string(),

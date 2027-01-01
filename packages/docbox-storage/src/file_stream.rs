@@ -2,13 +2,11 @@
 //!
 //! Stream of bytes type for file responses
 
+use crate::StorageLayerError;
+use bytes::{Buf, Bytes};
 use bytes_utils::SegmentedBuf;
 use futures::{Stream, StreamExt};
 use std::{fmt::Debug, pin::Pin};
-
-use bytes::{Buf, Bytes};
-
-use crate::StorageLayerError;
 
 /// Stream of bytes from a file
 pub struct FileStream {

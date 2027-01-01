@@ -1,7 +1,6 @@
-use std::fmt::Debug;
-
+use crate::error::S3StorageLayerFactoryConfigError;
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
+use std::fmt::Debug;
 
 /// Configuration for the S3 storage layer
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
@@ -11,23 +10,10 @@ pub struct S3StorageLayerFactoryConfig {
     pub endpoint: S3Endpoint,
 }
 
-/// Errors that could occur when loading the S3 storage layer configuration
-#[derive(Debug, Error)]
-pub enum S3StorageLayerFactoryConfigError {
-    /// Using a custom endpoint but didn't specify the access key ID
-    #[error("cannot use DOCBOX_S3_ENDPOINT without specifying DOCBOX_S3_ACCESS_KEY_ID")]
-    MissingAccessKeyId,
-
-    /// Using a custom endpoint but didn't specify the access key secret
-    #[error("cannot use DOCBOX_S3_ENDPOINT without specifying DOCBOX_S3_ACCESS_KEY_SECRET")]
-    MissingAccessKeySecret,
-}
-
 impl S3StorageLayerFactoryConfig {
     /// Load a [S3StorageLayerFactoryConfig] from the current environment
     pub fn from_env() -> Result<Self, S3StorageLayerFactoryConfigError> {
         let endpoint = S3Endpoint::from_env()?;
-
         Ok(Self { endpoint })
     }
 }

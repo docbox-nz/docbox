@@ -11,5 +11,6 @@ readme.workspace = true
 
 [dependencies]
 docbox-storage.workspace = true
+docbox-storage-s3.workspace = true
 testcontainers.workspace = true
 aws-config.workspace = true

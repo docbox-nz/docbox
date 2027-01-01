@@ -1,11 +1,11 @@
 use aws_config::SdkConfig;
 use docbox_core::{
+    factories::storage::StorageLayerFactoryConfig,
     search::SearchIndexFactoryConfig,
     secrets::{
         SecretManager, SecretManagerError, SecretsManagerConfig,
         aws::{AwsSecretManagerConfig, AwsSecretsManagerConfigError},
     },
-    storage::StorageLayerFactoryConfig,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

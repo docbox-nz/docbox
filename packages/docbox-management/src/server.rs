@@ -7,9 +7,10 @@ use docbox_core::{
     aws::SqsClient,
     database::{DatabasePoolCache, DatabasePoolCacheConfig},
     events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
+    factories::storage::create_storage_backend_factory_from_config,
     search::{SearchIndexFactory, SearchIndexFactoryError},
     secrets::{SecretManager, SecretManagerError},
-    storage::{StorageBackendFactory, backend_factory::create_storage_backend_factory_from_config},
+    storage::StorageBackendFactory,
 };
 use std::sync::Arc;
 use thiserror::Error;

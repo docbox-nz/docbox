@@ -13,6 +13,9 @@ use docbox_http::{
         aws::{SqsClient, aws_config},
         database::{DatabasePoolCache, DatabasePoolCacheConfig},
         events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
+        factories::storage::{
+            StorageLayerFactoryConfig, create_storage_backend_factory_from_config,
+        },
         links::resolve_website::{ResolveWebsiteConfig, ResolveWebsiteService},
         notifications::{
             AppNotificationQueue, NotificationConfig,
@@ -24,10 +27,7 @@ use docbox_http::{
         },
         search::{SearchIndexFactory, SearchIndexFactoryConfig},
         secrets::{SecretManager, SecretsManagerConfig},
-        storage::{
-            StorageBackendFactory, StorageLayerFactoryConfig,
-            backend_factory::create_storage_backend_factory_from_config,
-        },
+        storage::StorageBackendFactory,
         tenant::tenant_cache::TenantCache,
         web_scraper::{WebsiteMetaService, WebsiteMetaServiceConfig},
     },
@@ -131,7 +131,10 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
         SearchIndexFactory::from_config(&aws_config, secrets, db_cache.clone(), search_config)?;
 
     // Setup storage factory
-    let storage_factory_config = StorageLayerFactoryConfig::from_env()?;
+    let storage_factory_config = match StorageLayerFactoryConfig::from_env() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let storage_factory: Arc<dyn StorageBackendFactory> = Arc::from(
         create_storage_backend_factory_from_config(&aws_config, storage_factory_config),
     );

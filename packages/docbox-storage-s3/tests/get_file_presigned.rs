@@ -1,5 +1,4 @@
-use aws_sdk_s3::presigning::PresignedRequest;
-use docbox_storage::UploadFileOptions;
+use docbox_storage::{PresignedRequest, UploadFileOptions};
 use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 use reqwest::{
     Response,
@@ -11,10 +10,11 @@ use std::{str::FromStr, time::Duration};
 async fn presigned_request(request: PresignedRequest) -> Response {
     let client = reqwest::Client::default();
     client
-        .request(request.method().parse().unwrap(), request.uri().to_string())
+        .request(request.method.parse().unwrap(), request.uri)
         .headers(
             request
-                .headers()
+                .headers
+                .iter()
                 .map(|(key, value)| {
                     (
                         HeaderName::from_str(key).unwrap(),

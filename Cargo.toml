@@ -10,6 +10,7 @@ members = [
   "packages/docbox-secrets",
   "packages/docbox-secrets-test-supports",
   "packages/docbox-storage",
+  "packages/docbox-storage-s3",
   "packages/docbox-storage-test-supports",
   "packages/docbox-web-scraper",
   "packages/docbox-management",
@@ -48,6 +49,7 @@ docbox-secrets-test-supports = { path = "packages/docbox-secrets-test-supports" 
 
 # Storage access
 docbox-storage = { version = "0.8.0", path = "packages/docbox-storage" }
+docbox-storage-s3 = { version = "0.1.0", path = "packages/docbox-storage-s3" }
 docbox-storage-test-supports = { path = "packages/docbox-storage-test-supports" }
 
 # Web scraping
@@ -68,6 +70,7 @@ tokio = "1.49.0"
 
 # Futures utilities
 futures = "0.3.31"
+async-trait = "0.1.95"
 
 # UUID v4 support
 uuid = { version = "1.19.0", features = ["v4", "serde"] }
