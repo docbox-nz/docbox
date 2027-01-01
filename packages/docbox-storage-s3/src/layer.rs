@@ -1,5 +1,11 @@
 use crate::{
-    S3Client, aws_file_stream::AwsFileStream, error::S3StorageError, migrations::MIGRATIONS,
+    S3Client,
+    aws_file_stream::AwsFileStream,
+    error::{
+        DeleteBucketErrorExt, DeleteObjectErrorExt, HeadBucketErrorExt, MissingS3RegionError,
+        PutBucketCorsErrorExt, ResultExt, UnixTimeCalculationS3Error, dyn_error,
+    },
+    migrations::{apply_migration, get_pending_migrations},
 };
 use async_trait::async_trait;
 use aws_sdk_s3::{
@@ -16,7 +22,7 @@ use docbox_storage::{
     UploadFileOptions, UploadFileTag,
 };
 use itertools::Itertools;
-use std::{error::Error, time::Duration};
+use std::time::Duration;
 
 /// Storage layer backend by a S3 compatible service
 #[derive(Clone)]
@@ -57,7 +63,7 @@ impl S3StorageLayer {
             .client
             .config()
             .region()
-            .ok_or(S3StorageError::MissingRegion)?
+            .ok_or_else(|| dyn_error(MissingS3RegionError))?
             .to_string())
     }
 }
@@ -83,10 +89,10 @@ fn is_default_region(bucket_region: &str) -> bool {
 
 fn create_expires_at(expires_in: Duration) -> Result<DateTime<Utc>, StorageLayerError> {
     let time_delta =
-        TimeDelta::from_std(expires_in).map_err(|_| S3StorageError::UnixTimeCalculation)?;
+        TimeDelta::from_std(expires_in).map_err(|_| dyn_error(UnixTimeCalculationS3Error))?;
     let expires_at = Utc::now()
         .checked_add_signed(time_delta)
-        .ok_or(S3StorageError::UnixTimeCalculation)?;
+        .ok_or_else(|| dyn_error(UnixTimeCalculationS3Error))?;
     Ok(expires_at)
 }
 
@@ -97,43 +103,37 @@ fn map_upload_file_tag(tag: UploadFileTag) -> &'static str {
     }
 }
 
-fn cors_origins_rule(origins: Vec<String>) -> Result<CorsRule, S3StorageError> {
+fn cors_origins_rule(origins: Vec<String>) -> Result<CorsRule, StorageLayerError> {
     CorsRule::builder()
         .allowed_headers("*")
         .allowed_methods("PUT")
         .set_allowed_origins(Some(origins))
         .set_expose_headers(Some(Vec::new()))
         .build()
-        .map_err(|error| {
-            tracing::error!(?error, "failed to create cors rule");
-            S3StorageError::CreateCorsConfig
-        })
+        .inspect_err(|error| tracing::error!(?error, "failed to create cors rule"))
+        .map_err(dyn_error)
 }
 
-fn cors_configuration(origins: Vec<String>) -> Result<CorsConfiguration, S3StorageError> {
+fn cors_configuration(origins: Vec<String>) -> Result<CorsConfiguration, StorageLayerError> {
     let origins_rule = cors_origins_rule(origins)?;
-    let config = CorsConfiguration::builder()
+    CorsConfiguration::builder()
         .cors_rules(origins_rule)
         .build()
-        .map_err(|error| {
-            tracing::error!(?error, "failed to create cors config");
-            S3StorageError::CreateCorsConfig
-        })?;
-
-    Ok(config)
+        .inspect_err(|error| tracing::error!(?error, "failed to create cors config"))
+        .map_err(dyn_error)
 }
 
 fn sqs_notification_configuration(
     sqs_arn: &str,
-) -> Result<NotificationConfiguration, S3StorageError> {
+) -> Result<NotificationConfiguration, StorageLayerError> {
     let queue_config = QueueConfiguration::builder()
         .queue_arn(sqs_arn)
         .events(aws_sdk_s3::types::Event::S3ObjectCreated)
         .build()
-        .map_err(|error| {
-            tracing::error!(?error, "failed to create bucket notification queue config");
-            S3StorageError::QueueConfig
-        })?;
+        .inspect_err(|error| {
+            tracing::error!(?error, "failed to create bucket notification queue config")
+        })
+        .map_err(dyn_error)?;
 
     Ok(NotificationConfiguration::builder()
         .queue_configurations(queue_config)
@@ -163,19 +163,21 @@ impl StorageBackend for S3StorageLayer {
             builder = builder.create_bucket_configuration(cfg)
         }
 
-        if let Err(error) = builder.send().await {
-            let already_exists = error
-                .as_service_error()
-                .is_some_and(|value| value.is_bucket_already_owned_by_you());
+        let result = builder
+            .send()
+            .await
+            .accept_err_if(|error| {
+                error
+                    .as_service_error()
+                    .is_some_and(|value| value.is_bucket_already_owned_by_you())
+            })
+            .inspect_err(|error| tracing::error!(?error, "failed to create bucket"))
+            .map_err(dyn_error)?;
 
-            // Bucket has already been created
-            if already_exists {
-                tracing::debug!("bucket already exists");
-                return Ok(CreateBucketOutcome::Existing);
-            }
-
-            tracing::error!(?error, "failed to create bucket");
-            return Err(S3StorageError::CreateBucket(error).into());
+        // Bucket has already been created (Safe error)
+        if result.is_err() {
+            tracing::debug!("bucket already exists");
+            return Ok(CreateBucketOutcome::Existing);
         }
 
         Ok(CreateBucketOutcome::New)
@@ -183,50 +185,37 @@ impl StorageBackend for S3StorageLayer {
 
     #[tracing::instrument(skip(self))]
     async fn bucket_exists(&self) -> Result<bool, StorageLayerError> {
-        if let Err(error) = self
+        let result = self
             .client
             .head_bucket()
             .bucket(&self.bucket_name)
             .send()
             .await
-        {
             // Handle not found error (In this case its an indicator and not an error)
-            if error
-                .as_service_error()
-                .is_some_and(|error| error.is_not_found())
-            {
-                return Ok(false);
-            }
+            .accept_err_if(|error| error.is_no_such_bucket())
+            .map_err(dyn_error)?;
 
-            return Err(S3StorageError::HeadBucket(error).into());
-        }
-
-        Ok(true)
+        Ok(result.is_ok())
     }
 
     #[tracing::instrument(skip(self))]
     async fn delete_bucket(&self) -> Result<(), StorageLayerError> {
-        if let Err(error) = self
+        let result = self
             .client
             .delete_bucket()
             .bucket(&self.bucket_name)
             .send()
             .await
-        {
             // Handle the bucket not existing
             // (This is not a failure and indicates the bucket is already deleted)
-            if error
-                .as_service_error()
-                .and_then(|err| err.meta().code())
-                .is_some_and(|code| code == "NoSuchBucket")
-            {
-                tracing::debug!("bucket did not exist");
-                return Ok(());
-            }
+            .accept_err_if(DeleteBucketErrorExt::is_no_such_bucket)
+            .inspect_err(|error| tracing::error!(?error, "failed to delete bucket"))
+            .map_err(dyn_error)?;
 
-            tracing::error!(?error, "failed to delete bucket");
-
-            return Err(S3StorageError::DeleteBucket(error).into());
+        // Bucket doesn't exist
+        if result.is_err() {
+            tracing::debug!("bucket did not exist");
+            return Ok(());
         }
 
         Ok(())
@@ -252,10 +241,9 @@ impl StorageBackend for S3StorageLayer {
             .body(body.into())
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to store file object");
-                S3StorageError::PutObject(error)
-            })?;
+            //
+            .inspect_err(|error| tracing::error!(?error, "failed to store file object"))
+            .map_err(dyn_error)?;
 
         Ok(())
     }
@@ -270,9 +258,16 @@ impl StorageBackend for S3StorageLayer {
 
         let expires_in_seconds = 60u64
             .checked_mul(expiry_time_minutes as u64)
-            .ok_or(S3StorageError::UnixTimeCalculation)?;
+            .ok_or_else(|| dyn_error(UnixTimeCalculationS3Error))?;
         let expires_in = Duration::from_secs(expires_in_seconds);
         let expires_at = create_expires_at(expires_in)?;
+
+        let config = PresigningConfig::builder()
+            .expires_in(expires_in)
+            .build()
+            //
+            .inspect_err(|error| tracing::error!(?error, "Failed to create presigned store config"))
+            .map_err(dyn_error)?;
 
         let result = self
             .external_client()
@@ -280,20 +275,13 @@ impl StorageBackend for S3StorageLayer {
             .bucket(&self.bucket_name)
             .key(key)
             .content_length(size)
-            .presigned(
-                PresigningConfig::builder()
-                    .expires_in(expires_in)
-                    .build()
-                    .map_err(|error| {
-                        tracing::error!(?error, "Failed to create presigned store config");
-                        S3StorageError::PresignedConfig
-                    })?,
-            )
+            .presigned(config)
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to create presigned store file object");
-                S3StorageError::PutObjectPresigned(error)
-            })?;
+            //
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to create presigned store file object")
+            })
+            .map_err(dyn_error)?;
 
         Ok((map_presigned_request(result), expires_at))
     }
@@ -305,10 +293,11 @@ impl StorageBackend for S3StorageLayer {
         expires_in: Duration,
     ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError> {
         let expires_at = create_expires_at(expires_in)?;
-        let config = PresigningConfig::expires_in(expires_in).map_err(|error| {
-            tracing::error!(?error, "failed to create presigned download config");
-            S3StorageError::PresignedConfig
-        })?;
+        let config = PresigningConfig::expires_in(expires_in)
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to create presigned download config")
+            })
+            .map_err(dyn_error)?;
 
         let result = self
             .external_client()
@@ -317,10 +306,9 @@ impl StorageBackend for S3StorageLayer {
             .key(key)
             .presigned(config)
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to create presigned download");
-                S3StorageError::GetObjectPresigned(error)
-            })?;
+            //
+            .inspect_err(|error| tracing::error!(?error, "failed to create presigned download"))
+            .map_err(dyn_error)?;
 
         Ok((map_presigned_request(result), expires_at))
     }
@@ -336,10 +324,9 @@ impl StorageBackend for S3StorageLayer {
             .notification_configuration(notify_config)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to add bucket notification queue");
-                S3StorageError::PutBucketNotification(error)
-            })?;
+            //
+            .inspect_err(|error| tracing::error!(?error, "failed to add bucket notification queue"))
+            .map_err(dyn_error)?;
 
         Ok(())
     }
@@ -348,55 +335,42 @@ impl StorageBackend for S3StorageLayer {
     async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> Result<(), StorageLayerError> {
         let cors_config = cors_configuration(origins)?;
 
-        if let Err(error) = self
+        let result = self
             .client
             .put_bucket_cors()
             .bucket(&self.bucket_name)
             .cors_configuration(cors_config)
             .send()
             .await
-        {
             // Handle "NotImplemented" errors (some s3 compatible servers don't have CORS support)
-            if error
-                .raw_response()
-                // (501 Not Implemented)
-                .is_some_and(|response| response.status().as_u16() == 501)
-            {
-                tracing::warn!("storage s3 backend does not support PutBucketCors.. skipping..");
-                return Ok(());
-            }
+            .accept_err_if(|error| error.is_not_implemented())
+            //
+            .inspect_err(|error| tracing::error!(?error, "failed to add bucket cors"))
+            .map_err(dyn_error)?;
 
-            tracing::error!(?error, "failed to add bucket cors");
-            return Err(S3StorageError::PutBucketCors(error).into());
-        };
+        if result.is_err() {
+            tracing::warn!("storage s3 backend does not support PutBucketCors.. skipping..");
+            return Ok(());
+        }
 
         Ok(())
     }
 
     #[tracing::instrument(skip(self))]
     async fn delete_file(&self, key: &str) -> Result<(), StorageLayerError> {
-        if let Err(error) = self
+        let _result = self
             .client
             .delete_object()
             .bucket(&self.bucket_name)
             .key(key)
             .send()
             .await
-        {
             // Handle keys that don't exist in the bucket
             // (This is not a failure and indicates the file is already deleted)
-            if error
-                .as_service_error()
-                .and_then(|err| err.source())
-                .and_then(|source| source.downcast_ref::<aws_sdk_s3::Error>())
-                .is_some_and(|err| matches!(err, aws_sdk_s3::Error::NoSuchKey(_)))
-            {
-                return Ok(());
-            }
-
-            tracing::error!(?error, "failed to delete file object");
-            return Err(S3StorageError::DeleteObject(error).into());
-        }
+            .accept_err_if(|error| error.is_no_such_key())
+            //
+            .inspect_err(|error| tracing::error!(?error, "failed to delete file object"))
+            .map_err(dyn_error)?;
 
         Ok(())
     }
@@ -410,13 +384,10 @@ impl StorageBackend for S3StorageLayer {
             .key(key)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to get file storage object");
-                S3StorageError::GetObject(error)
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to get file storage object"))
+            .map_err(dyn_error)?;
 
         let stream = FileStream::new(AwsFileStream::from(object.body));
-
         Ok(stream)
     }
 
@@ -425,23 +396,12 @@ impl StorageBackend for S3StorageLayer {
         &self,
         applied_names: Vec<String>,
     ) -> Result<Vec<String>, StorageLayerError> {
-        Ok(MIGRATIONS
-            .iter()
-            .map(|(name, _migration)| name.to_string())
-            .filter(|name| !applied_names.contains(name))
-            .collect())
+        Ok(get_pending_migrations(&applied_names))
     }
 
     #[tracing::instrument(skip(self))]
     async fn apply_migration(&self, name: &str) -> Result<(), StorageLayerError> {
-        let migration = MIGRATIONS
-            .iter()
-            .find(|(migration_name, _migration)| *migration_name == name);
-
-        if let Some((_migration_name, migration)) = migration {
-            migration.migrate(self).await?;
-        }
-
+        apply_migration(self, name).await?;
         Ok(())
     }
 

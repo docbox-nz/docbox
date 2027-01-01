@@ -6,7 +6,7 @@ use futures::Stream;
 
 /// Futures [`Stream`] implementation of [`Bytes`] for streaming
 /// [`ByteStream`] responses back from AWS
-pub struct AwsFileStream(ByteStream);
+pub(crate) struct AwsFileStream(ByteStream);
 
 impl AwsFileStream {
     /// Turn a pin of self into a Pin of the underlying stream
