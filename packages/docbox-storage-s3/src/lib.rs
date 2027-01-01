@@ -26,3 +26,4 @@ mod config;
 mod error;
 mod factory;
 mod layer;
+mod migrations;

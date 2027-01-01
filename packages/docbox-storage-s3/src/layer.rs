@@ -2,9 +2,8 @@ use async_trait::async_trait;
 use aws_sdk_s3::{
     presigning::PresigningConfig,
     types::{
-        BucketLifecycleConfiguration, BucketLocationConstraint, CorsConfiguration, CorsRule,
-        CreateBucketConfiguration, LifecycleExpiration, LifecycleRule, LifecycleRuleFilter,
-        NotificationConfiguration, QueueConfiguration, Tag,
+        BucketLocationConstraint, CorsConfiguration, CorsRule, CreateBucketConfiguration,
+        NotificationConfiguration, QueueConfiguration,
     },
 };
 use bytes::Bytes;
@@ -16,34 +15,23 @@ use docbox_storage::{
 use itertools::Itertools;
 use std::{error::Error, time::Duration};
 
+use crate::migrations::MIGRATIONS;
+
 use super::S3Client;
 use super::aws_file_stream::AwsFileStream;
 use super::error::S3StorageError;
-
-const MIGRATION_NAMES: &[&str] = &["m1_storage_lifecycle_rules"];
-
-fn map_presigned_request(req: aws_sdk_s3::presigning::PresignedRequest) -> PresignedRequest {
-    PresignedRequest {
-        method: req.method().to_string(),
-        uri: req.uri().to_string(),
-        headers: req
-            .headers()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect(),
-    }
-}
 
 /// Storage layer backend by a S3 compatible service
 #[derive(Clone)]
 pub struct S3StorageLayer {
     /// Name of the bucket to use
-    bucket_name: String,
+    pub(crate) bucket_name: String,
 
     /// Client to access S3
-    client: S3Client,
+    pub(crate) client: S3Client,
 
     /// Optional different client for creating presigned external requests
-    external_client: Option<S3Client>,
+    pub(crate) external_client: Option<S3Client>,
 }
 
 impl S3StorageLayer {
@@ -59,96 +47,17 @@ impl S3StorageLayer {
             external_client,
         }
     }
+}
 
-    /// Migration to add storage lifecycle rules tags to the storage bucket
-    /// to allow expiring objects
-    async fn m1_storage_lifecycle_rules(&self) -> Result<(), StorageLayerError> {
-        let existing_lifecycle_configuration_rules = match self
-            .client
-            .get_bucket_lifecycle_configuration()
-            .bucket(&self.bucket_name)
-            .send()
-            .await
-            .inspect_err(|error| {
-                tracing::error!(
-                    ?error,
-                    "failed to get existing bucket lifecycle configuration"
-                )
-            }) {
-            Ok(value) => value.rules,
-            Err(error) => match error.as_service_error() {
-                // Tolerate NoSuchLifecycleConfiguration error for buckets that have no rules yet
-                Some(error)
-                    if error
-                        .meta()
-                        .code()
-                        .is_some_and(|code| code == "NoSuchLifecycleConfiguration") =>
-                {
-                    None
-                }
-
-                _ => return Err(S3StorageError::GetBucketLifecycleConfiguration(error).into()),
-            },
-        };
-
-        self.client
-            .put_bucket_lifecycle_configuration()
-            .bucket(&self.bucket_name)
-            .lifecycle_configuration(
-                BucketLifecycleConfiguration::builder()
-                    // Copy existing lifecycle rules
-                    .set_rules(existing_lifecycle_configuration_rules)
-                    // expire: 1d (1 day file expiry rule)
-                    .rules(
-                        LifecycleRule::builder()
-                            .id("expire-1d")
-                            .status(aws_sdk_s3::types::ExpirationStatus::Enabled)
-                            .filter(
-                                LifecycleRuleFilter::builder()
-                                    .tag(
-                                        Tag::builder()
-                                            .key("expire")
-                                            .value("1d")
-                                            .build()
-                                            .expect("invalid tag"),
-                                    )
-                                    .build(),
-                            )
-                            .expiration(LifecycleExpiration::builder().days(1).build())
-                            .build()
-                            .expect("invalid lifecycle rule configuration"),
-                    )
-                    // expire: 30d (30 day file expiry rule)
-                    .rules(
-                        LifecycleRule::builder()
-                            .id("expire-30d")
-                            .status(aws_sdk_s3::types::ExpirationStatus::Enabled)
-                            .filter(
-                                LifecycleRuleFilter::builder()
-                                    .tag(
-                                        Tag::builder()
-                                            .key("expire")
-                                            .value("30d")
-                                            .build()
-                                            .expect("invalid tag"),
-                                    )
-                                    .build(),
-                            )
-                            .expiration(LifecycleExpiration::builder().days(30).build())
-                            .build()
-                            .expect("invalid lifecycle rule configuration"),
-                    )
-                    .build()
-                    .expect("invalid lifecycle configuration"),
-            )
-            .send()
-            .await
-            .inspect_err(|error| {
-                tracing::error!(?error, "failed to put bucket lifecycle configuration")
-            })
-            .map_err(S3StorageError::PutBucketLifecycleConfiguration)?;
-
-        Ok(())
+/// Maps a AWS presigned request to the docbox-storage presigned request object
+fn map_presigned_request(req: aws_sdk_s3::presigning::PresignedRequest) -> PresignedRequest {
+    PresignedRequest {
+        method: req.method().to_string(),
+        uri: req.uri().to_string(),
+        headers: req
+            .headers()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect(),
     }
 }
 
@@ -487,20 +396,24 @@ impl StorageBackend for S3StorageLayer {
         &self,
         applied_names: Vec<String>,
     ) -> Result<Vec<String>, StorageLayerError> {
-        Ok(MIGRATION_NAMES
+        Ok(MIGRATIONS
             .iter()
-            .map(|name| name.to_string())
+            .map(|(name, _migration)| name.to_string())
             .filter(|name| !applied_names.contains(name))
             .collect())
     }
 
     #[tracing::instrument(skip(self))]
     async fn apply_migration(&self, name: &str) -> Result<(), StorageLayerError> {
-        #[allow(clippy::single_match)]
-        match name {
-            "m1_storage_lifecycle_rules" => self.m1_storage_lifecycle_rules().await,
-            _ => Ok(()),
+        let migration = MIGRATIONS
+            .iter()
+            .find(|(migration_name, _migration)| *migration_name == name);
+
+        if let Some((_migration_name, migration)) = migration {
+            migration.migrate(self).await?;
         }
+
+        Ok(())
     }
 
     fn clone_backend(&self) -> Box<dyn StorageBackend> {
