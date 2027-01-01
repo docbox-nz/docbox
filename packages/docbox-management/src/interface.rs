@@ -146,7 +146,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
         let tenant = crate::tenant::create_tenant::create_tenant(
             &self.server.db_provider,
             &self.server.search,
-            &self.server.storage,
+            self.server.storage.as_ref(),
             &self.server.secrets,
             CreateTenantConfig {
                 id: input.id,
@@ -209,7 +209,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
         crate::tenant::delete_tenant::delete_tenant(
             &self.server.db_provider,
             &self.server.search,
-            &self.server.storage,
+            self.server.storage.as_ref(),
             &self.server.events,
             &self.server.secrets,
             DeleteTenant {
@@ -498,7 +498,7 @@ impl ManagedServerInterface {
             TenantMigrationService::Storage => {
                 let outcome = crate::tenant::migrate_tenants_storage::migrate_tenants_storage(
                     &self.server.db_provider,
-                    &self.server.storage,
+                    self.server.storage.as_ref(),
                     MigrateTenantsStorageConfig {
                         env: target.env.clone(),
                         tenant_id: target.tenant_id,
@@ -537,7 +537,7 @@ impl ManagedServerInterface {
             TenantMigrationService::Search => {
                 let pending_migrations = crate::tenant::get_pending_tenant_storage_migrations::get_pending_tenant_storage_migrations(
                     &self.server.db_provider,
-                    &self.server.storage,
+                    self.server.storage.as_ref(),
                     tenant,
                 )
                 .await

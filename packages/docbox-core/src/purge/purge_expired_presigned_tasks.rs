@@ -6,7 +6,7 @@ use docbox_database::{
         tenant::Tenant,
     },
 };
-use docbox_storage::{StorageLayer, StorageLayerFactory};
+use docbox_storage::{StorageBackend, StorageBackendFactory};
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -14,7 +14,7 @@ use crate::tenant::tenant_options_ext::TenantOptionsExt;
 
 pub async fn safe_purge_expired_presigned_tasks(
     db_cache: Arc<DatabasePoolCache>,
-    storage: StorageLayerFactory,
+    storage: Arc<dyn StorageBackendFactory>,
 ) {
     if let Err(error) = purge_expired_presigned_tasks(db_cache, storage).await {
         tracing::error!(?error, "failed to purge presigned tasks");
@@ -33,7 +33,7 @@ pub enum PurgeExpiredPresignedError {
 #[tracing::instrument(skip_all)]
 pub async fn purge_expired_presigned_tasks(
     db_cache: Arc<DatabasePoolCache>,
-    storage: StorageLayerFactory,
+    storage: Arc<dyn StorageBackendFactory>,
 ) -> Result<(), PurgeExpiredPresignedError> {
     let db = db_cache.get_root_pool().await.map_err(|error| {
         tracing::error!(?error, "failed to connect to root database");
@@ -57,7 +57,7 @@ pub async fn purge_expired_presigned_tasks(
 
         let storage = storage.create_layer(tenant.storage_layer_options());
 
-        if let Err(error) = purge_expired_presigned_tasks_tenant(&db, &storage).await {
+        if let Err(error) = purge_expired_presigned_tasks_tenant(&db, storage.as_ref()).await {
             tracing::error!(
                 ?error,
                 ?tenant,
@@ -71,7 +71,7 @@ pub async fn purge_expired_presigned_tasks(
 
 pub async fn purge_expired_presigned_tasks_tenant(
     db: &DbPool,
-    storage: &StorageLayer,
+    storage: &dyn StorageBackend,
 ) -> DbResult<()> {
     let current_date = Utc::now();
     let tasks = PresignedUploadTask::find_expired(db, current_date).await?;

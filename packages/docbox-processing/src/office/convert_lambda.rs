@@ -12,7 +12,7 @@
 //! * `DOCBOX_CONVERT_LAMBDA_RETRY_ATTEMPTS` - Maximum number of times to retry on unexpected failures
 //! * `DOCBOX_CONVERT_LAMBDA_RETRY_WAIT` - Delay to wait between each retry attempt
 
-use std::{str::FromStr, time::Duration};
+use std::{str::FromStr, sync::Arc, time::Duration};
 
 use crate::office::libreoffice::is_known_libreoffice_pdf_convertable;
 
@@ -21,7 +21,8 @@ use aws_config::SdkConfig;
 use bytes::Bytes;
 use docbox_database::sqlx::types::Uuid;
 use docbox_storage::{
-    StorageLayer, StorageLayerError, StorageLayerFactory, StorageLayerOptions, UploadFileOptions,
+    StorageBackend, StorageBackendFactory, StorageLayerError, StorageLayerOptions,
+    UploadFileOptions,
 };
 use office_convert_lambda_client::{ConvertError, OfficeConvertLambda, OfficeConvertLambdaOptions};
 use serde::{Deserialize, Serialize};
@@ -97,7 +98,7 @@ impl OfficeConvertLambdaConfig {
 #[derive(Clone)]
 pub struct OfficeConverterLambda {
     client: OfficeConvertLambda,
-    storage: StorageLayer,
+    storage: Arc<dyn StorageBackend>,
 }
 
 #[derive(Debug, Error)]
@@ -112,13 +113,13 @@ pub enum OfficeConvertLambdaError {
 }
 
 impl OfficeConverterLambda {
-    pub fn new(client: OfficeConvertLambda, storage: StorageLayer) -> Self {
+    pub fn new(client: OfficeConvertLambda, storage: Arc<dyn StorageBackend>) -> Self {
         Self { client, storage }
     }
 
     pub fn from_config(
         aws_config: &SdkConfig,
-        storage: &StorageLayerFactory,
+        storage: &dyn StorageBackendFactory,
         config: OfficeConvertLambdaConfig,
     ) -> Result<Self, OfficeConvertLambdaError> {
         let client = aws_sdk_lambda::Client::new(aws_config);
@@ -137,7 +138,7 @@ impl OfficeConverterLambda {
                     retry_wait: config.retry_wait,
                 },
             ),
-            storage,
+            storage: Arc::from(storage),
         })
     }
 }

@@ -11,7 +11,7 @@ use docbox_database::{
     DbErr, DbPool,
     models::folder::{Folder, FolderId},
 };
-use docbox_storage::{StorageLayer, StorageLayerError, UploadFileTag};
+use docbox_storage::{StorageBackend, StorageLayerError, UploadFileTag};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -73,7 +73,7 @@ pub struct CreateFolderZipDownloadResponse {
 /// Create a compressed ZIP file from the provided folder contents
 pub async fn create_folder_zip(
     db: &DbPool,
-    storage: &StorageLayer,
+    storage: &dyn StorageBackend,
     folder: &Folder,
     options: CreateFolderZipOptions,
 ) -> Result<CreateFolderZipDownloadResponse, CreateFolderZipError> {

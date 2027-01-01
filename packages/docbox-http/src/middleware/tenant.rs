@@ -14,7 +14,7 @@ use docbox_core::{
     database::{DatabasePoolCache, DbPool, models::tenant::Tenant},
     events::{EventPublisherFactory, TenantEventPublisher},
     search::{SearchIndexFactory, TenantSearchIndex},
-    storage::{StorageLayer, StorageLayerFactory},
+    storage::{StorageBackend, StorageBackendFactory},
     tenant::{tenant_cache::TenantCache, tenant_options_ext::TenantOptionsExt},
 };
 use thiserror::Error;
@@ -196,7 +196,7 @@ where
 }
 
 /// Tenant storage access
-pub struct TenantStorage(pub StorageLayer);
+pub struct TenantStorage(pub Box<dyn StorageBackend>);
 
 impl<S> FromRequestParts<S> for TenantStorage
 where
@@ -212,7 +212,7 @@ where
         })?;
 
         // Extract open search access
-        let factory: &StorageLayerFactory = parts.extensions.get().ok_or_else(|| {
+        let factory: &Box<dyn StorageBackendFactory> = parts.extensions.get().ok_or_else(|| {
             tracing::error!("storage layer is missing");
             HttpCommonError::ServerError
         })?;

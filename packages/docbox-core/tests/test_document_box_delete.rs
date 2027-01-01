@@ -34,7 +34,7 @@ async fn test_delete_document_box() {
 
     _ = events_rx.recv().await.unwrap();
 
-    delete_document_box(&db, &search, &storage, &events, "test")
+    delete_document_box(&db, &search, storage.as_ref(), &events, "test")
         .await
         .unwrap();
 
@@ -64,7 +64,7 @@ async fn test_delete_unknown_document_box() {
     let (events, mut events_rx) = MpscEventPublisher::new();
     let events = TenantEventPublisher::Mpsc(events);
 
-    let err = delete_document_box(&db, &search, &storage, &events, "test")
+    let err = delete_document_box(&db, &search, storage.as_ref(), &events, "test")
         .await
         .unwrap_err();
 
@@ -117,7 +117,7 @@ async fn test_delete_document_box_deletes_children() {
 
     _ = events_rx.recv().await.unwrap();
 
-    delete_document_box(&db, &search, &storage, &events, "test")
+    delete_document_box(&db, &search, storage.as_ref(), &events, "test")
         .await
         .unwrap();
 

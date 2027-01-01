@@ -9,7 +9,7 @@ use docbox_core::{
     events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
     search::{SearchIndexFactory, SearchIndexFactoryError},
     secrets::{SecretManager, SecretManagerError},
-    storage::StorageLayerFactory,
+    storage::{StorageBackendFactory, backend_factory::create_storage_backend_factory_from_config},
 };
 use std::sync::Arc;
 use thiserror::Error;
@@ -44,7 +44,7 @@ pub struct ManagedServer {
     /// Search access
     pub search: SearchIndexFactory,
     /// Storage access
-    pub storage: StorageLayerFactory,
+    pub storage: Arc<dyn StorageBackendFactory>,
     /// Events access
     pub events: EventPublisherFactory,
 }
@@ -79,7 +79,10 @@ pub async fn load_managed_server(
     )?;
 
     // Setup storage factory
-    let storage = StorageLayerFactory::from_config(aws_config, config.storage.clone());
+    let storage = Arc::from(create_storage_backend_factory_from_config(
+        aws_config,
+        config.storage.clone(),
+    ));
 
     let db_provider = match (
         config.database.setup_user.as_ref(),

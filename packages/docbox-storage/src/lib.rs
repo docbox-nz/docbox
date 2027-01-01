@@ -10,15 +10,17 @@
 //!
 //! See [s3] this is currently the only available backend for storage
 
-use aws_config::SdkConfig;
-use aws_sdk_s3::presigning::PresignedRequest;
-use bytes::Bytes;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::{fmt::Debug, time::Duration};
+use std::fmt::Debug;
 use thiserror::Error;
 
+pub use backend::StorageBackend;
+pub use backend_factory::{StorageBackendFactory, StorageLayerOptions};
+
 pub use file_stream::FileStream;
+
+pub mod backend;
+pub mod backend_factory;
 
 pub mod file_stream;
 pub mod s3;
@@ -55,14 +57,6 @@ impl StorageLayerFactoryConfig {
     }
 }
 
-/// Storage layer factory for creating storage layer instances
-/// with some underlying backend implementation
-#[derive(Clone)]
-pub enum StorageLayerFactory {
-    /// S3 storage backend
-    S3(s3::S3StorageLayerFactory),
-}
-
 /// Errors that can occur when using a storage layer
 #[derive(Debug, Error)]
 pub enum StorageLayerError {
@@ -79,49 +73,6 @@ impl From<s3::S3StorageError> for StorageLayerError {
     fn from(value: s3::S3StorageError) -> Self {
         Self::S3(Box::new(value))
     }
-}
-
-/// Options required to initialize a storage layer from a [StorageLayerFactory]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StorageLayerOptions {
-    /// Name of the storage bucket
-    pub bucket_name: String,
-}
-
-impl StorageLayerFactory {
-    /// Create a [StorageLayerFactory] from the provided config
-    pub fn from_config(aws_config: &SdkConfig, config: StorageLayerFactoryConfig) -> Self {
-        match config {
-            StorageLayerFactoryConfig::S3(config) => {
-                Self::S3(s3::S3StorageLayerFactory::from_config(aws_config, config))
-            }
-        }
-    }
-
-    /// Create a simple layer for testing purposes
-    #[cfg(debug_assertions)]
-    pub fn create_test_layer(&self) -> StorageLayer {
-        self.create_layer(StorageLayerOptions {
-            bucket_name: "test".to_string(),
-        })
-    }
-
-    /// Create a storage layer from the provided `options`
-    pub fn create_layer(&self, options: StorageLayerOptions) -> StorageLayer {
-        match self {
-            StorageLayerFactory::S3(s3) => {
-                let layer = s3.create_storage_layer(options.bucket_name);
-                StorageLayer::S3(layer)
-            }
-        }
-    }
-}
-
-/// Storage layer for a tenant with different underlying backends
-#[derive(Clone)]
-pub enum StorageLayer {
-    /// Storage layer backed by S3
-    S3(s3::S3StorageLayer),
 }
 
 /// Outcome from creating a bucket
@@ -149,186 +100,4 @@ pub enum UploadFileTag {
     ExpireDays1,
     /// Tag that the file should expire after 30 days
     ExpireDays30,
-}
-
-impl StorageLayer {
-    /// Get the name of the bucket
-    pub fn bucket_name(&self) -> String {
-        match self {
-            StorageLayer::S3(layer) => layer.bucket_name(),
-        }
-    }
-
-    /// Creates the tenant storage bucket
-    ///
-    /// In the event that the bucket already exists, this is treated as a
-    /// [`Ok`] result rather than an error
-    #[tracing::instrument(skip(self))]
-    pub async fn create_bucket(&self) -> Result<CreateBucketOutcome, StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.create_bucket().await,
-        }
-    }
-
-    /// Checks if the bucket exists
-    #[tracing::instrument(skip(self))]
-    pub async fn bucket_exists(&self) -> Result<bool, StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.bucket_exists().await,
-        }
-    }
-
-    /// Deletes the tenant storage bucket
-    ///
-    /// In the event that the bucket did not exist before calling this
-    /// function this is treated as an [`Ok`] result
-    #[tracing::instrument(skip(self))]
-    pub async fn delete_bucket(&self) -> Result<(), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.delete_bucket().await,
-        }
-    }
-
-    /// Create a presigned file upload URL
-    #[tracing::instrument(skip(self))]
-    pub async fn create_presigned(
-        &self,
-        key: &str,
-        size: i64,
-    ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.create_presigned(key, size).await,
-        }
-    }
-
-    /// Create a presigned file download URL
-    ///
-    /// Presigned download creation will succeed even if the requested key
-    /// is not present
-    #[tracing::instrument(skip(self))]
-    pub async fn create_presigned_download(
-        &self,
-        key: &str,
-        expires_in: Duration,
-    ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.create_presigned_download(key, expires_in).await,
-        }
-    }
-
-    /// Uploads a file to the S3 bucket for the tenant
-    #[tracing::instrument(skip(self, body), fields(body_length = body.len()))]
-    pub async fn upload_file(
-        &self,
-        key: &str,
-        body: Bytes,
-        options: UploadFileOptions,
-    ) -> Result<(), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.upload_file(key, body, options).await,
-        }
-    }
-
-    /// Add the SNS notification to a bucket
-    #[tracing::instrument(skip(self))]
-    pub async fn add_bucket_notifications(&self, sns_arn: &str) -> Result<(), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.add_bucket_notifications(sns_arn).await,
-        }
-    }
-
-    /// Sets the allowed CORS origins for accessing the storage from the frontend
-    #[tracing::instrument(skip(self))]
-    pub async fn set_bucket_cors_origins(
-        &self,
-        origins: Vec<String>,
-    ) -> Result<(), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.set_bucket_cors_origins(origins).await,
-        }
-    }
-
-    /// Deletes the file with the provided `key`
-    ///
-    /// In the event that the file did not exist before calling this
-    /// function this is treated as an [`Ok`] result
-    #[tracing::instrument(skip(self))]
-    pub async fn delete_file(&self, key: &str) -> Result<(), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.delete_file(key).await,
-        }
-    }
-
-    /// Gets a byte stream for a file from S3
-    #[tracing::instrument(skip(self))]
-    pub async fn get_file(&self, key: &str) -> Result<FileStream, StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.get_file(key).await,
-        }
-    }
-
-    /// Get pending migrations for the storage layer based on the list of already applied
-    /// migration names
-    #[tracing::instrument(skip(self))]
-    pub async fn get_pending_migrations(
-        &self,
-        applied_names: Vec<String>,
-    ) -> Result<Vec<String>, StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.get_pending_migrations(applied_names).await,
-        }
-    }
-
-    /// Apply a migration by name
-    #[tracing::instrument(skip(self))]
-    pub async fn apply_migration(&self, name: &str) -> Result<(), StorageLayerError> {
-        match self {
-            StorageLayer::S3(layer) => layer.apply_migration(name).await,
-        }
-    }
-}
-
-/// Internal trait defining required async implementations for a storage backend
-pub(crate) trait StorageLayerImpl {
-    fn bucket_name(&self) -> String;
-
-    async fn create_bucket(&self) -> Result<CreateBucketOutcome, StorageLayerError>;
-
-    async fn bucket_exists(&self) -> Result<bool, StorageLayerError>;
-
-    async fn delete_bucket(&self) -> Result<(), StorageLayerError>;
-
-    async fn create_presigned(
-        &self,
-        key: &str,
-        size: i64,
-    ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError>;
-
-    async fn create_presigned_download(
-        &self,
-        key: &str,
-        expires_in: Duration,
-    ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError>;
-
-    async fn upload_file(
-        &self,
-        key: &str,
-        body: Bytes,
-        options: UploadFileOptions,
-    ) -> Result<(), StorageLayerError>;
-
-    async fn add_bucket_notifications(&self, sns_arn: &str) -> Result<(), StorageLayerError>;
-
-    async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> Result<(), StorageLayerError>;
-
-    async fn delete_file(&self, key: &str) -> Result<(), StorageLayerError>;
-
-    async fn get_file(&self, key: &str) -> Result<FileStream, StorageLayerError>;
-
-    async fn get_pending_migrations(
-        &self,
-        applied_names: Vec<String>,
-    ) -> Result<Vec<String>, StorageLayerError>;
-
-    async fn apply_migration(&self, name: &str) -> Result<(), StorageLayerError>;
 }

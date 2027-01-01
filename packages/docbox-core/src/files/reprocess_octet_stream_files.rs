@@ -27,7 +27,7 @@ use docbox_processing::{
     process_file,
 };
 use docbox_search::TenantSearchIndex;
-use docbox_storage::{StorageLayer, StorageLayerError};
+use docbox_storage::{StorageBackend, StorageLayerError};
 use futures::{StreamExt, future::BoxFuture};
 use mime::Mime;
 use std::{ops::DerefMut, time::Duration};
@@ -38,7 +38,7 @@ use tracing::Instrument;
 pub async fn reprocess_octet_stream_files(
     db: &DbPool,
     search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    storage: &dyn StorageBackend,
     processing: &ProcessingLayer,
 ) -> DbResult<()> {
     _ = search.create_index().await;
@@ -67,7 +67,7 @@ pub async fn reprocess_octet_stream_files(
         .map(|(file, mime)| -> BoxFuture<'static, ()> {
             let db = db.clone();
             let search = search.clone();
-            let storage = storage.clone();
+            let storage = storage.clone_backend();
             let processing = processing.clone();
             let span = span.clone();
 
@@ -163,7 +163,7 @@ pub enum ProcessFileError {
 /// TODO: Handle rollback for failure
 pub async fn perform_process_file(
     db: DbPool,
-    storage: StorageLayer,
+    storage: Box<dyn StorageBackend>,
     search: TenantSearchIndex,
     processing: ProcessingLayer,
     mut file: FileWithScope,
@@ -230,7 +230,7 @@ pub async fn perform_process_file(
 
         tracing::debug!("uploading generated files");
         let prepared_files = store_generated_files(
-            &storage,
+            storage.as_ref(),
             &created_file,
             &mut s3_upload_keys,
             processing_output.upload_queue,

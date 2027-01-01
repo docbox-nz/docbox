@@ -26,7 +26,7 @@ use docbox_processing::{
     process_file,
 };
 use docbox_search::{SearchError, TenantSearchIndex};
-use docbox_storage::{StorageLayer, StorageLayerError, UploadFileOptions};
+use docbox_storage::{StorageBackend, StorageLayerError, UploadFileOptions};
 use mime::Mime;
 use std::ops::DerefMut;
 use thiserror::Error;
@@ -131,7 +131,7 @@ pub struct UploadedFileData {
 pub async fn upload_file(
     db: &DbPool,
     search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    storage: &dyn StorageBackend,
     processing: &ProcessingLayer,
     events: &TenantEventPublisher,
     upload: UploadFile,
@@ -140,15 +140,16 @@ pub async fn upload_file(
     let mut upload_state = UploadFileState::default();
 
     // Perform the creation of resources and processing
-    let data =
-        match upload_file_inner(search, storage, processing, upload, &mut upload_state, 0).await {
-            Ok(value) => value,
-            Err(error) => {
-                tracing::error!(?error, "failed to complete inner file processing");
-                background_rollback_upload_file(search.clone(), storage.clone(), upload_state);
-                return Err(error);
-            }
-        };
+    let data = match upload_file_inner(search, storage, processing, upload, &mut upload_state, 0)
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::error!(?error, "failed to complete inner file processing");
+            background_rollback_upload_file(search.clone(), storage.clone_backend(), upload_state);
+            return Err(error);
+        }
+    };
 
     // Persist records to the database
     let mut db = db.begin().await.map_err(|error| {
@@ -164,14 +165,14 @@ pub async fn upload_file(
             }
 
             tracing::error!(?error, "failed to complete inner file processing");
-            background_rollback_upload_file(search.clone(), storage.clone(), upload_state);
+            background_rollback_upload_file(search.clone(), storage.clone_backend(), upload_state);
             return Err(error);
         }
     };
 
     if let Err(error) = db.commit().await {
         tracing::error!(?error, "failed to commit transaction");
-        background_rollback_upload_file(search.clone(), storage.clone(), upload_state);
+        background_rollback_upload_file(search.clone(), storage.clone_backend(), upload_state);
         return Err(UploadFileError::CommitTransaction(error));
     }
 
@@ -222,7 +223,7 @@ pub struct PreparedUploadData {
 /// - Upload the main file to S3 if not already performed
 async fn upload_file_inner(
     search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    storage: &dyn StorageBackend,
     processing: &ProcessingLayer,
     upload: UploadFile,
     upload_state: &mut UploadFileState,
@@ -426,7 +427,7 @@ fn make_file_record(
 /// to `storage_upload_keys` so that it can be rolled back if any errors
 /// occur
 pub async fn store_generated_files(
-    storage: &StorageLayer,
+    storage: &dyn StorageBackend,
     file: &CreateFile,
     storage_upload_keys: &mut Vec<String>,
     queued_uploads: Vec<QueuedUpload>,
@@ -473,7 +474,7 @@ pub async fn store_generated_files(
 /// Performs a background rollback task on an uploaded file
 fn background_rollback_upload_file(
     search: TenantSearchIndex,
-    storage: StorageLayer,
+    storage: Box<dyn StorageBackend>,
     upload_state: UploadFileState,
 ) {
     let span = tracing::Span::current();
@@ -481,7 +482,7 @@ fn background_rollback_upload_file(
     // Attempt to rollback any allocated resources in the background
     tokio::spawn(
         async move {
-            rollback_upload_file(&search, &storage, upload_state).await;
+            rollback_upload_file(&search, storage.as_ref(), upload_state).await;
         }
         .instrument(span),
     );
@@ -491,7 +492,7 @@ fn background_rollback_upload_file(
 /// on the current upload state
 async fn rollback_upload_file(
     search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    storage: &dyn StorageBackend,
     upload_state: UploadFileState,
 ) {
     // Revert upload S3 files

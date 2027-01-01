@@ -48,7 +48,7 @@ async fn test_update_file_name_success() {
     let file = upload_file(
         &db,
         &search,
-        &storage,
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -185,7 +185,7 @@ async fn test_update_file_folder_success() {
     let file = upload_file(
         &db,
         &search,
-        &storage,
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -317,7 +317,7 @@ async fn test_update_file_pinned_success() {
     let file = upload_file(
         &db,
         &search,
-        &storage,
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -392,7 +392,7 @@ async fn test_update_file_folder_unknown_error() {
     let file = upload_file(
         &db,
         &search,
-        &storage,
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {

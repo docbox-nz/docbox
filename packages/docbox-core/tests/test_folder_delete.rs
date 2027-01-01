@@ -62,7 +62,7 @@ async fn test_delete_folder_success() {
     let folder_id = folder.id;
 
     // Delete the folder
-    delete_folder(&db, &storage, &search, &events, folder)
+    delete_folder(&db, storage.as_ref(), &search, &events, folder)
         .await
         .unwrap();
 
@@ -193,7 +193,7 @@ async fn test_delete_folder_children_success() {
     let folder_id = folder.id;
 
     // Delete the folder
-    delete_folder(&db, &storage, &search, &events, folder)
+    delete_folder(&db, storage.as_ref(), &search, &events, folder)
         .await
         .unwrap();
 
@@ -289,7 +289,7 @@ async fn test_delete_unknown_folder() {
     };
 
     // Delete the folder
-    delete_folder(&db, &storage, &search, &events, fake_folder)
+    delete_folder(&db, storage.as_ref(), &search, &events, fake_folder)
         .await
         .unwrap();
 

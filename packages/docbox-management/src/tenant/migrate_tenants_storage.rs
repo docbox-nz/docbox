@@ -11,7 +11,7 @@ use docbox_core::{
         DbErr,
         models::tenant::{Tenant, TenantId},
     },
-    storage::StorageLayerFactory,
+    storage::StorageBackendFactory,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -40,7 +40,7 @@ pub struct MigrateTenantsStorageConfig {
 #[tracing::instrument(skip(db_provider, storage_factory))]
 pub async fn migrate_tenants_storage(
     db_provider: &impl DatabaseProvider,
-    storage_factory: &StorageLayerFactory,
+    storage_factory: &dyn StorageBackendFactory,
     config: MigrateTenantsStorageConfig,
 ) -> Result<MigrateTenantsOutcome, MigrateTenantsStorageError> {
     let tenants = get_tenants(db_provider)

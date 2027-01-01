@@ -24,7 +24,10 @@ use docbox_http::{
         },
         search::{SearchIndexFactory, SearchIndexFactoryConfig},
         secrets::{SecretManager, SecretsManagerConfig},
-        storage::{StorageLayerFactory, StorageLayerFactoryConfig},
+        storage::{
+            StorageBackendFactory, StorageLayerFactoryConfig,
+            backend_factory::create_storage_backend_factory_from_config,
+        },
         tenant::tenant_cache::TenantCache,
         web_scraper::{WebsiteMetaService, WebsiteMetaServiceConfig},
     },
@@ -129,11 +132,14 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
 
     // Setup storage factory
     let storage_factory_config = StorageLayerFactoryConfig::from_env()?;
-    let storage_factory = StorageLayerFactory::from_config(&aws_config, storage_factory_config);
+    let storage_factory: Arc<dyn StorageBackendFactory> = Arc::from(
+        create_storage_backend_factory_from_config(&aws_config, storage_factory_config),
+    );
 
     // Create the converter
     let converter_config = OfficeConverterConfig::from_env()?;
-    let converter = OfficeConverter::from_config(&aws_config, &storage_factory, converter_config)?;
+    let converter =
+        OfficeConverter::from_config(&aws_config, storage_factory.as_ref(), converter_config)?;
 
     // Load the config for the processing layer
     let processing_layer_config = ProcessingLayerConfig::from_env()?;

@@ -16,12 +16,12 @@ use docbox_core::{
     },
     search::{SearchError, SearchIndexFactory, TenantSearchIndex},
     secrets::{SecretManager, SecretManagerError},
-    storage::{CreateBucketOutcome, StorageLayer, StorageLayerError, StorageLayerFactory},
+    storage::{CreateBucketOutcome, StorageBackend, StorageBackendFactory, StorageLayerError},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::ops::DerefMut;
+use std::{ops::DerefMut, sync::Arc};
 use thiserror::Error;
 
 /// Errors that can occur when creating a tenant
@@ -139,7 +139,7 @@ pub struct CreateTenantConfig {
 #[derive(Default)]
 struct CreateTenantRollbackData {
     search_index: Option<TenantSearchIndex>,
-    storage: Option<StorageLayer>,
+    storage: Option<Arc<dyn StorageBackend>>,
     secret: Option<(SecretManager, String)>,
     database: Option<String>,
     db_role: Option<String>,
@@ -218,7 +218,7 @@ impl CreateTenantRollbackData {
 pub async fn create_tenant(
     db_provider: &impl DatabaseProvider,
     search_factory: &SearchIndexFactory,
-    storage_factory: &StorageLayerFactory,
+    storage_factory: &dyn StorageBackendFactory,
     secrets: &SecretManager,
     config: CreateTenantConfig,
 ) -> Result<Tenant, CreateTenantError> {
@@ -247,7 +247,7 @@ pub async fn create_tenant(
 async fn create_tenant_inner(
     db_provider: &impl DatabaseProvider,
     search_factory: &SearchIndexFactory,
-    storage_factory: &StorageLayerFactory,
+    storage_factory: &dyn StorageBackendFactory,
     secrets: &SecretManager,
     config: CreateTenantConfig,
     rollback: &mut CreateTenantRollbackData,
@@ -386,7 +386,7 @@ async fn create_tenant_inner(
     .await?;
 
     // Apply storage migrations
-    migrate_tenant_storage_inner(&storage, &mut root_transaction, &tenant, None)
+    migrate_tenant_storage_inner(storage.as_ref(), &mut root_transaction, &tenant, None)
         .await
         .map_err(CreateTenantError::MigrateStorage)?;
 
@@ -562,12 +562,13 @@ async fn initialize_tenant_db_secret(
 #[tracing::instrument(skip(storage, rollback))]
 async fn create_tenant_storage(
     tenant: &Tenant,
-    storage: &StorageLayerFactory,
+    storage: &dyn StorageBackendFactory,
     s3_queue_arn: Option<String>,
     origins: Vec<String>,
     rollback: &mut CreateTenantRollbackData,
-) -> Result<StorageLayer, CreateTenantError> {
-    let storage = storage.create_layer(tenant.storage_layer_options());
+) -> Result<Arc<dyn StorageBackend>, CreateTenantError> {
+    let storage: Arc<dyn StorageBackend> =
+        Arc::from(storage.create_layer(tenant.storage_layer_options()));
     let outcome = storage
         .create_bucket()
         .await

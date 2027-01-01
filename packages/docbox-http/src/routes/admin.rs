@@ -29,7 +29,7 @@ use docbox_core::{
         AdminSearchRequest, AdminSearchResultResponse, AdminUsersResults, SearchResultItem,
         UsersRequest,
     },
-    storage::StorageLayerFactory,
+    storage::StorageBackendFactory,
     tenant::tenant_cache::TenantCache,
 };
 use std::sync::Arc;
@@ -265,7 +265,7 @@ pub async fn reprocess_octet_stream_files_tenant(
     docbox_core::files::reprocess_octet_stream_files::reprocess_octet_stream_files(
         &db,
         &search,
-        &storage,
+        storage.as_ref(),
         &processing,
     )
     .await
@@ -300,7 +300,7 @@ pub async fn rebuild_search_index_tenant(
     TenantSearch(search): TenantSearch,
     TenantStorage(storage): TenantStorage,
 ) -> HttpStatusResult {
-    docbox_core::tenant::rebuild_tenant_index::rebuild_tenant_index(&db, &search, &storage)
+    docbox_core::tenant::rebuild_tenant_index::rebuild_tenant_index(&db, &search, storage.as_ref())
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to rebuilt tenant search index");
@@ -368,7 +368,7 @@ pub async fn flush_tenant_cache(
 )]
 pub async fn http_purge_expired_presigned_tasks(
     Extension(db_cache): Extension<Arc<DatabasePoolCache>>,
-    Extension(storage_factory): Extension<StorageLayerFactory>,
+    Extension(storage_factory): Extension<Arc<dyn StorageBackendFactory>>,
 ) -> HttpStatusResult {
     purge_expired_presigned_tasks(db_cache, storage_factory)
         .await

@@ -179,7 +179,7 @@ pub async fn upload(
 
     // Handle synchronous request waiting for the task to complete before responding
     if !req.asynchronous.unwrap_or_default() {
-        let data = upload_file(&db, &search, &storage, &processing, &events, upload)
+        let data = upload_file(&db, &search, storage.as_ref(), &processing, &events, upload)
             .await
             .map_err(|error| {
                 tracing::error!(?error, "failed to upload file");
@@ -196,7 +196,7 @@ pub async fn upload(
         db.clone(),
         scope.clone(),
         async move {
-            let result = upload_file(&db, &search, &storage, &processing, &events, upload)
+            let result = upload_file(&db, &search, storage.as_ref(), &processing, &events, upload)
                 .await
                 .map_err(|error| {
                     tracing::error!(?error, "failed to upload file");
@@ -329,7 +329,7 @@ pub async fn create_presigned(
 
     let response = create_presigned_upload(
         &db,
-        &storage,
+        storage.as_ref(),
         CreatePresigned {
             name: req.name,
             document_box: scope,
@@ -870,7 +870,7 @@ pub async fn delete(
         })?
         .ok_or(HttpFileError::UnknownFile)?;
 
-    delete_file(&db, &storage, &search, &events, file, scope)
+    delete_file(&db, storage.as_ref(), &search, &events, file, scope)
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to delete file");

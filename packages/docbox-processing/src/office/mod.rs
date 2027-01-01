@@ -24,7 +24,7 @@ use aws_config::SdkConfig;
 use bytes::Bytes;
 use convert_server::OfficeConverterServer;
 use docbox_database::models::generated_file::GeneratedFileType;
-use docbox_storage::StorageLayerFactory;
+use docbox_storage::StorageBackendFactory;
 use mime::Mime;
 use office_convert_client::RequestError;
 use serde::{Deserialize, Serialize};
@@ -114,7 +114,7 @@ impl OfficeConverter {
     /// bucket is required for the lambda to perform processing
     pub fn from_config(
         aws_config: &SdkConfig,
-        storage: &StorageLayerFactory,
+        storage: &dyn StorageBackendFactory,
         config: OfficeConverterConfig,
     ) -> Result<OfficeConverter, OfficeConverterError> {
         match config {

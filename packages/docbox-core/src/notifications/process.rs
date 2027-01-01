@@ -14,7 +14,7 @@ use docbox_database::{
 };
 use docbox_processing::ProcessingLayer;
 use docbox_search::SearchIndexFactory;
-use docbox_storage::StorageLayerFactory;
+use docbox_storage::StorageBackendFactory;
 use std::sync::Arc;
 use tracing::Instrument;
 
@@ -22,7 +22,7 @@ use tracing::Instrument;
 pub struct NotificationQueueData {
     pub db_cache: Arc<DatabasePoolCache>,
     pub search: SearchIndexFactory,
-    pub storage: StorageLayerFactory,
+    pub storage: Arc<dyn StorageBackendFactory>,
     pub events: EventPublisherFactory,
     pub processing: ProcessingLayer,
 }
