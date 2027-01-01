@@ -12,14 +12,15 @@
 
 use aws_config::SdkConfig;
 use aws_sdk_s3::presigning::PresignedRequest;
-use bytes::{Buf, Bytes};
-use bytes_utils::SegmentedBuf;
+use bytes::Bytes;
 use chrono::{DateTime, Utc};
-use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use std::{fmt::Debug, pin::Pin, time::Duration};
+use std::{fmt::Debug, time::Duration};
 use thiserror::Error;
 
+pub use file_stream::FileStream;
+
+pub mod file_stream;
 pub mod s3;
 
 /// Configuration for a storage layer factory
@@ -330,45 +331,4 @@ pub(crate) trait StorageLayerImpl {
     ) -> Result<Vec<String>, StorageLayerError>;
 
     async fn apply_migration(&self, name: &str) -> Result<(), StorageLayerError>;
-}
-
-/// Stream of bytes from a file
-pub struct FileStream {
-    /// Underlying stream
-    pub stream: Pin<Box<dyn Stream<Item = std::io::Result<Bytes>> + Send>>,
-}
-
-impl Debug for FileStream {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FileStream").finish()
-    }
-}
-
-impl Stream for FileStream {
-    type Item = std::io::Result<Bytes>;
-
-    fn poll_next(
-        mut self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Self::Item>> {
-        self.stream.as_mut().poll_next(cx)
-    }
-}
-
-impl FileStream {
-    /// Collect the stream to completion as a single [Bytes] buffer
-    pub async fn collect_bytes(mut self) -> Result<Bytes, StorageLayerError> {
-        let mut output = SegmentedBuf::new();
-
-        while let Some(result) = self.next().await {
-            let chunk = result.map_err(|error| {
-                tracing::error!(?error, "failed to collect file stream bytes");
-                StorageLayerError::CollectBytes
-            })?;
-
-            output.push(chunk);
-        }
-
-        Ok(output.copy_to_bytes(output.remaining()))
-    }
 }
