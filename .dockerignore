@@ -1,0 +1,25 @@
+# VCS & build artifacts
+.git/
+target/
+debug/
+
+# Local / sensitive files (mirroring .gitignore)
+private/
+*.env
+*.env.*
+*.tfstate
+*.tfstate.*
+**/.terraform/
+*.tfvars
+*.tfbackend
+*.ovpn
+wireguard/
+cli-credentials.json
+create-demo-tenant.json
+crash.log
+.DS_Store
+
+# Editor & docs (optional, reduces cache churn)
+.idea/
+.vscode/
+*.md
