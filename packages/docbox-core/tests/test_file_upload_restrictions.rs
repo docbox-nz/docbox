@@ -39,8 +39,9 @@ async fn test_email_unpack_limiting_defaults() {
     .await
     .unwrap();
 
-    let nested_email_sample =
-        include_str!("../../docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml");
+    let nested_email_sample = include_str!(
+        "../../processing/docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml"
+    );
 
     let output = upload_file(
         &db,
@@ -103,8 +104,9 @@ async fn test_email_unpack_limiting_increased_limit_2() {
     .await
     .unwrap();
 
-    let nested_email_sample =
-        include_str!("../../docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml");
+    let nested_email_sample = include_str!(
+        "../../processing/docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml"
+    );
 
     let output = upload_file(
         &db,
@@ -168,8 +170,9 @@ async fn test_email_unpack_limiting_increased_limit_3() {
     .await
     .unwrap();
 
-    let nested_email_sample =
-        include_str!("../../docbox-processing/tests/samples/emails/sample_attachment_nested_2.eml");
+    let nested_email_sample = include_str!(
+        "../../processing/docbox-processing/tests/samples/emails/sample_attachment_nested_2.eml"
+    );
 
     let output = upload_file(
         &db,
@@ -236,8 +239,9 @@ async fn test_email_unpack_limiting_zero() {
     .await
     .unwrap();
 
-    let nested_email_sample =
-        include_str!("../../docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml");
+    let nested_email_sample = include_str!(
+        "../../processing/docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml"
+    );
 
     let output = upload_file(
         &db,
@@ -297,8 +301,9 @@ async fn test_email_unpack_limiting_zero_request() {
     .await
     .unwrap();
 
-    let nested_email_sample =
-        include_str!("../../docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml");
+    let nested_email_sample = include_str!(
+        "../../processing/docbox-processing/tests/samples/emails/sample_attachment_nested_1.eml"
+    );
 
     let output = upload_file(
         &db,
