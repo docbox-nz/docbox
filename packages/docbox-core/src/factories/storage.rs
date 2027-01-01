@@ -1,5 +1,5 @@
 use aws_config::SdkConfig;
-use docbox_storage::{StorageBackendError, StorageBackendFactory, error::map_box_error};
+use docbox_storage::{StorageBackendError, StorageBackendFactory, map_box_error};
 use docbox_storage_s3::{S3StorageLayerFactory, S3StorageLayerFactoryConfig};
 use serde::{Deserialize, Serialize};
 
