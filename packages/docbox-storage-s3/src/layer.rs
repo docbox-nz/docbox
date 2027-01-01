@@ -1,3 +1,6 @@
+use crate::{
+    S3Client, aws_file_stream::AwsFileStream, error::S3StorageError, migrations::MIGRATIONS,
+};
 use async_trait::async_trait;
 use aws_sdk_s3::{
     presigning::PresigningConfig,
@@ -15,12 +18,6 @@ use docbox_storage::{
 use itertools::Itertools;
 use std::{error::Error, time::Duration};
 
-use crate::migrations::MIGRATIONS;
-
-use super::S3Client;
-use super::aws_file_stream::AwsFileStream;
-use super::error::S3StorageError;
-
 /// Storage layer backend by a S3 compatible service
 #[derive(Clone)]
 pub struct S3StorageLayer {
@@ -31,7 +28,7 @@ pub struct S3StorageLayer {
     pub(crate) client: S3Client,
 
     /// Optional different client for creating presigned external requests
-    pub(crate) external_client: Option<S3Client>,
+    external_client: Option<S3Client>,
 }
 
 impl S3StorageLayer {
@@ -47,6 +44,22 @@ impl S3StorageLayer {
             external_client,
         }
     }
+
+    /// Get the external client if one is available otherwise get the
+    /// regular client
+    fn external_client(&self) -> &S3Client {
+        self.external_client.as_ref().unwrap_or(&self.client)
+    }
+
+    /// Get the region from the client configuration
+    fn bucket_region(&self) -> Result<String, StorageLayerError> {
+        Ok(self
+            .client
+            .config()
+            .region()
+            .ok_or(S3StorageError::MissingRegion)?
+            .to_string())
+    }
 }
 
 /// Maps a AWS presigned request to the docbox-storage presigned request object
@@ -61,6 +74,72 @@ fn map_presigned_request(req: aws_sdk_s3::presigning::PresignedRequest) -> Presi
     }
 }
 
+const PRESIGNED_DEFAULT_EXPIRY_TIME_MINUTES: i64 = 30;
+const DEFAULT_BUCKET_REGION: &str = "us-east-1";
+
+fn is_default_region(bucket_region: &str) -> bool {
+    bucket_region == DEFAULT_BUCKET_REGION
+}
+
+fn create_expires_at(expires_in: Duration) -> Result<DateTime<Utc>, StorageLayerError> {
+    let time_delta =
+        TimeDelta::from_std(expires_in).map_err(|_| S3StorageError::UnixTimeCalculation)?;
+    let expires_at = Utc::now()
+        .checked_add_signed(time_delta)
+        .ok_or(S3StorageError::UnixTimeCalculation)?;
+    Ok(expires_at)
+}
+
+fn map_upload_file_tag(tag: UploadFileTag) -> &'static str {
+    match tag {
+        UploadFileTag::ExpireDays1 => "expire=1d",
+        UploadFileTag::ExpireDays30 => "expire=30d",
+    }
+}
+
+fn cors_origins_rule(origins: Vec<String>) -> Result<CorsRule, S3StorageError> {
+    CorsRule::builder()
+        .allowed_headers("*")
+        .allowed_methods("PUT")
+        .set_allowed_origins(Some(origins))
+        .set_expose_headers(Some(Vec::new()))
+        .build()
+        .map_err(|error| {
+            tracing::error!(?error, "failed to create cors rule");
+            S3StorageError::CreateCorsConfig
+        })
+}
+
+fn cors_configuration(origins: Vec<String>) -> Result<CorsConfiguration, S3StorageError> {
+    let origins_rule = cors_origins_rule(origins)?;
+    let config = CorsConfiguration::builder()
+        .cors_rules(origins_rule)
+        .build()
+        .map_err(|error| {
+            tracing::error!(?error, "failed to create cors config");
+            S3StorageError::CreateCorsConfig
+        })?;
+
+    Ok(config)
+}
+
+fn sqs_notification_configuration(
+    sqs_arn: &str,
+) -> Result<NotificationConfiguration, S3StorageError> {
+    let queue_config = QueueConfiguration::builder()
+        .queue_arn(sqs_arn)
+        .events(aws_sdk_s3::types::Event::S3ObjectCreated)
+        .build()
+        .map_err(|error| {
+            tracing::error!(?error, "failed to create bucket notification queue config");
+            S3StorageError::QueueConfig
+        })?;
+
+    Ok(NotificationConfiguration::builder()
+        .queue_configurations(queue_config)
+        .build())
+}
+
 #[async_trait]
 impl StorageBackend for S3StorageLayer {
     fn bucket_name(&self) -> String {
@@ -69,20 +148,14 @@ impl StorageBackend for S3StorageLayer {
 
     #[tracing::instrument(skip(self))]
     async fn create_bucket(&self) -> Result<CreateBucketOutcome, StorageLayerError> {
-        let bucket_region = self
-            .client
-            .config()
-            .region()
-            .ok_or(S3StorageError::MissingRegion)?
-            .to_string();
-
+        let bucket_region = self.bucket_region()?;
         let mut builder = self.client.create_bucket().bucket(&self.bucket_name);
 
         // For some silly reason AWS will chuck you back a InvalidLocationConstraint error if you try
         // using the default region (us-east-1) as the bucket constraint location when creating a bucket
         //
         // The only way around this is to just simply exclude that region when creating buckets :facepalm:
-        if bucket_region != "us-east-1" {
+        if !is_default_region(&bucket_region) {
             let constraint = BucketLocationConstraint::from(bucket_region.as_str());
             let cfg = CreateBucketConfiguration::builder()
                 .location_constraint(constraint)
@@ -166,14 +239,9 @@ impl StorageBackend for S3StorageLayer {
         body: Bytes,
         options: UploadFileOptions,
     ) -> Result<(), StorageLayerError> {
-        let tagging = options.tags.map(|tags| {
-            tags.into_iter()
-                .map(|tag| match tag {
-                    UploadFileTag::ExpireDays1 => "expire=1d",
-                    UploadFileTag::ExpireDays30 => "expire=30d",
-                })
-                .join("&")
-        });
+        let tagging = options
+            .tags
+            .map(|tags| tags.into_iter().map(map_upload_file_tag).join("&"));
 
         self.client
             .put_object()
@@ -198,24 +266,23 @@ impl StorageBackend for S3StorageLayer {
         key: &str,
         size: i64,
     ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError> {
-        let expiry_time_minutes = 30;
-        let expires_at = Utc::now()
-            .checked_add_signed(TimeDelta::minutes(expiry_time_minutes))
+        let expiry_time_minutes = PRESIGNED_DEFAULT_EXPIRY_TIME_MINUTES;
+
+        let expires_in_seconds = 60u64
+            .checked_mul(expiry_time_minutes as u64)
             .ok_or(S3StorageError::UnixTimeCalculation)?;
+        let expires_in = Duration::from_secs(expires_in_seconds);
+        let expires_at = create_expires_at(expires_in)?;
 
-        let client = match self.external_client.as_ref() {
-            Some(external_client) => external_client,
-            None => &self.client,
-        };
-
-        let result = client
+        let result = self
+            .external_client()
             .put_object()
             .bucket(&self.bucket_name)
             .key(key)
             .content_length(size)
             .presigned(
                 PresigningConfig::builder()
-                    .expires_in(Duration::from_secs(60 * expiry_time_minutes as u64))
+                    .expires_in(expires_in)
                     .build()
                     .map_err(|error| {
                         tracing::error!(?error, "Failed to create presigned store config");
@@ -237,23 +304,18 @@ impl StorageBackend for S3StorageLayer {
         key: &str,
         expires_in: Duration,
     ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError> {
-        let expires_at = Utc::now()
-            .checked_add_signed(TimeDelta::seconds(expires_in.as_secs() as i64))
-            .ok_or(S3StorageError::UnixTimeCalculation)?;
+        let expires_at = create_expires_at(expires_in)?;
+        let config = PresigningConfig::expires_in(expires_in).map_err(|error| {
+            tracing::error!(?error, "failed to create presigned download config");
+            S3StorageError::PresignedConfig
+        })?;
 
-        let client = match self.external_client.as_ref() {
-            Some(external_client) => external_client,
-            None => &self.client,
-        };
-
-        let result = client
+        let result = self
+            .external_client()
             .get_object()
             .bucket(&self.bucket_name)
             .key(key)
-            .presigned(PresigningConfig::expires_in(expires_in).map_err(|error| {
-                tracing::error!(?error, "failed to create presigned download config");
-                S3StorageError::PresignedConfig
-            })?)
+            .presigned(config)
             .await
             .map_err(|error| {
                 tracing::error!(?error, "failed to create presigned download");
@@ -265,27 +327,13 @@ impl StorageBackend for S3StorageLayer {
 
     #[tracing::instrument(skip(self))]
     async fn add_bucket_notifications(&self, sqs_arn: &str) -> Result<(), StorageLayerError> {
+        let notify_config = sqs_notification_configuration(sqs_arn)?;
+
         // Connect the S3 bucket for file upload notifications
         self.client
             .put_bucket_notification_configuration()
             .bucket(&self.bucket_name)
-            .notification_configuration(
-                NotificationConfiguration::builder()
-                    .set_queue_configurations(Some(vec![
-                        QueueConfiguration::builder()
-                            .queue_arn(sqs_arn)
-                            .events(aws_sdk_s3::types::Event::S3ObjectCreated)
-                            .build()
-                            .map_err(|error| {
-                                tracing::error!(
-                                    ?error,
-                                    "failed to create bucket notification queue config"
-                                );
-                                S3StorageError::QueueConfig
-                            })?,
-                    ]))
-                    .build(),
-            )
+            .notification_configuration(notify_config)
             .send()
             .await
             .map_err(|error| {
@@ -298,30 +346,13 @@ impl StorageBackend for S3StorageLayer {
 
     #[tracing::instrument(skip(self))]
     async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> Result<(), StorageLayerError> {
+        let cors_config = cors_configuration(origins)?;
+
         if let Err(error) = self
             .client
             .put_bucket_cors()
             .bucket(&self.bucket_name)
-            .cors_configuration(
-                CorsConfiguration::builder()
-                    .cors_rules(
-                        CorsRule::builder()
-                            .allowed_headers("*")
-                            .allowed_methods("PUT")
-                            .set_allowed_origins(Some(origins))
-                            .set_expose_headers(Some(Vec::new()))
-                            .build()
-                            .map_err(|error| {
-                                tracing::error!(?error, "failed to create cors rule");
-                                S3StorageError::CreateCorsConfig
-                            })?,
-                    )
-                    .build()
-                    .map_err(|error| {
-                        tracing::error!(?error, "failed to create cors config");
-                        S3StorageError::CreateCorsConfig
-                    })?,
-            )
+            .cors_configuration(cors_config)
             .send()
             .await
         {
@@ -384,9 +415,7 @@ impl StorageBackend for S3StorageLayer {
                 S3StorageError::GetObject(error)
             })?;
 
-        let stream = FileStream {
-            stream: Box::pin(AwsFileStream::from(object.body)),
-        };
+        let stream = FileStream::new(AwsFileStream::from(object.body));
 
         Ok(stream)
     }

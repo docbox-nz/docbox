@@ -11,7 +11,16 @@ use std::{fmt::Debug, pin::Pin};
 /// Stream of bytes from a file
 pub struct FileStream {
     /// Underlying stream
-    pub stream: Pin<Box<dyn Stream<Item = std::io::Result<Bytes>> + Send>>,
+    pub stream: Pin<Box<dyn Stream<Item = std::io::Result<Bytes>> + Send + 'static>>,
+}
+
+impl FileStream {
+    /// Create a new dynamic file stream from the underlying stream
+    pub fn new<S: Stream<Item = std::io::Result<Bytes>> + Send + 'static>(stream: S) -> Self {
+        Self {
+            stream: Box::pin(stream),
+        }
+    }
 }
 
 impl Debug for FileStream {

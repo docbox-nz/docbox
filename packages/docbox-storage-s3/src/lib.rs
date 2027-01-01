@@ -12,18 +12,14 @@
 //! * `DOCBOX_S3_ACCESS_KEY_ID` - Access key ID when using a custom S3 endpoint
 //! * `DOCBOX_S3_ACCESS_KEY_SECRET` - Access key secret when using a custom S3 endpoint
 
-pub use aws_file_stream::AwsFileStream;
-pub use config::{S3Endpoint, S3StorageLayerFactoryConfig};
-
-pub use error::S3StorageError;
-pub use factory::S3StorageLayerFactory;
-pub use layer::S3StorageLayer;
-
-type S3Client = aws_sdk_s3::Client;
-
 mod aws_file_stream;
 mod config;
 mod error;
 mod factory;
 mod layer;
 mod migrations;
+mod prelude;
+
+pub use prelude::*;
+
+type S3Client = aws_sdk_s3::Client;

@@ -9,11 +9,6 @@ use futures::Stream;
 pub struct AwsFileStream(ByteStream);
 
 impl AwsFileStream {
-    /// Get the underlying stream
-    pub fn into_inner(self) -> ByteStream {
-        self.0
-    }
-
     /// Turn a pin of self into a Pin of the underlying stream
     fn pin_stream(self: Pin<&mut Self>) -> Pin<&mut ByteStream> {
         let this = self.get_mut();

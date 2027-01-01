@@ -19,58 +19,71 @@ impl S3StorageLayerFactoryConfig {
 }
 
 /// Endpoint to use for S3 operations
-#[derive(Default, Clone, Deserialize, Serialize)]
+#[derive(Debug, Default, Clone, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum S3Endpoint {
     /// AWS default endpoint
     #[default]
     Aws,
     /// Custom endpoint (RustFS, Minio, or other compatible)
-    Custom {
-        /// Endpoint URL
-        endpoint: String,
-        /// Endpoint to use for external requests (Presigned requests)
-        external_endpoint: Option<String>,
-        /// Access key ID to use
-        access_key_id: String,
-        /// Access key secret to use
-        access_key_secret: String,
-    },
-}
-
-impl Debug for S3Endpoint {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Aws => write!(f, "Aws"),
-            Self::Custom { endpoint, .. } => f
-                .debug_struct("Custom")
-                .field("endpoint", endpoint)
-                .finish(),
-        }
-    }
+    Custom(CustomS3Endpoint),
 }
 
 impl S3Endpoint {
     /// Load a [S3Endpoint] from the current environment
     pub fn from_env() -> Result<Self, S3StorageLayerFactoryConfigError> {
-        match std::env::var("DOCBOX_S3_ENDPOINT") {
-            // Using a custom S3 endpoint
-            Ok(endpoint_url) => {
-                let access_key_id = std::env::var("DOCBOX_S3_ACCESS_KEY_ID")
-                    .map_err(|_| S3StorageLayerFactoryConfigError::MissingAccessKeyId)?;
-                let access_key_secret = std::env::var("DOCBOX_S3_ACCESS_KEY_SECRET")
-                    .map_err(|_| S3StorageLayerFactoryConfigError::MissingAccessKeySecret)?;
-
-                let external_endpoint = std::env::var("DOCBOX_S3_EXTERNAL_ENDPOINT").ok();
-
-                Ok(S3Endpoint::Custom {
-                    endpoint: endpoint_url,
-                    external_endpoint,
-                    access_key_id,
-                    access_key_secret,
-                })
-            }
-            Err(_) => Ok(S3Endpoint::Aws),
+        let custom = CustomS3Endpoint::from_env()?;
+        if let Some(custom) = custom {
+            return Ok(Self::Custom(custom));
         }
+
+        Ok(Self::Aws)
+    }
+}
+
+/// Custom endpoint (RustFS, Minio, or other compatible)
+#[derive(Default, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct CustomS3Endpoint {
+    /// Endpoint URL
+    pub endpoint: String,
+    /// Endpoint to use for external requests (Presigned requests)
+    pub external_endpoint: Option<String>,
+    /// Access key ID to use
+    pub access_key_id: String,
+    /// Access key secret to use
+    pub access_key_secret: String,
+}
+
+impl Debug for CustomS3Endpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CustomS3Endpoint")
+            .field("endpoint", &self.endpoint)
+            .field("external_endpoint", &self.external_endpoint)
+            .finish()
+    }
+}
+
+impl CustomS3Endpoint {
+    /// Load a [S3Endpoint] from the current environment
+    pub fn from_env() -> Result<Option<Self>, S3StorageLayerFactoryConfigError> {
+        let endpoint_url = match std::env::var("DOCBOX_S3_ENDPOINT").ok() {
+            Some(value) => value,
+            None => return Ok(None),
+        };
+
+        let access_key_id = std::env::var("DOCBOX_S3_ACCESS_KEY_ID")
+            .map_err(|_| S3StorageLayerFactoryConfigError::MissingAccessKeyId)?;
+        let access_key_secret = std::env::var("DOCBOX_S3_ACCESS_KEY_SECRET")
+            .map_err(|_| S3StorageLayerFactoryConfigError::MissingAccessKeySecret)?;
+
+        let external_endpoint = std::env::var("DOCBOX_S3_EXTERNAL_ENDPOINT").ok();
+
+        Ok(Some(CustomS3Endpoint {
+            endpoint: endpoint_url,
+            external_endpoint,
+            access_key_id,
+            access_key_secret,
+        }))
     }
 }
