@@ -33,7 +33,7 @@ docbox-database = { version = "0.13.0", path = "packages/database/docbox-databas
 docbox-database-test-supports = { path = "packages/database/docbox-database-test-supports" }
 
 # File processing
-docbox-processing = { version = "0.9.0", path = "packages/processing/docbox-processing" }
+docbox-processing = { version = "0.10.0", path = "packages/processing/docbox-processing" }
 docbox-processing-test-supports = { path = "packages/processing/docbox-processing-test-supports" }
 
 # Search access
