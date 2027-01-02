@@ -96,6 +96,7 @@ pub async fn get_website_metadata<D: UrlValidation>(
     let (response, _redirects) = get_request(validation, client, url).await?;
 
     // Read response text
+    // TODO: Enforce maximum length
     let text = response
         .text()
         .await
@@ -132,6 +133,7 @@ pub async fn is_allowed_robots_txt<D: UrlValidation>(
     let (response, _redirects) = get_request(validation, client, url).await?;
 
     // Read response text
+    // TODO: Enforce maximum length
     let robots_txt = response
         .text()
         .await

@@ -75,6 +75,9 @@ pub enum ImageStream {
     /// Image is fully loaded in memory and being streamed directly
     Memory(Option<Bytes>),
     /// Image is being streamed from a response
+    ///
+    /// TODO: Enforce a stream maximum length and error if the stream is too long
+    /// perhaps also a timeout
     Response(Pin<Box<dyn futures::Stream<Item = Result<Bytes, DownloadImageError>> + Send>>),
 }
 
