@@ -18,7 +18,8 @@ use aws_sdk_s3::{
 use bytes::Bytes;
 use chrono::{DateTime, TimeDelta, Utc};
 use docbox_storage::{
-    CreateBucketOutcome, FileStream, PresignedRequest, Storage, UploadFileOptions, UploadFileTag,
+    CreateBucketOutcome, FileStream, PresignedRequest, Storage, UpdateStorageConfiguration,
+    UploadFileOptions, UploadFileTag,
 };
 use eyre::{Context, ContextCompat};
 use itertools::Itertools;
@@ -64,6 +65,49 @@ impl S3StorageLayer {
             .region()
             .wrap_err("invalid server configuration (missing region)")
             .map(|value| value.to_string())
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn add_bucket_notifications(&self, sqs_arn: &str) -> eyre::Result<()> {
+        let notify_config = sqs_notification_configuration(sqs_arn)?;
+
+        // Connect the S3 bucket for file upload notifications
+        self.client
+            .put_bucket_notification_configuration()
+            .bucket(&self.bucket_name)
+            .notification_configuration(notify_config)
+            .send()
+            .await
+            //
+            .inspect_err(|error| tracing::error!(?error, "failed to add bucket notification queue"))
+            .map_err(eyre::Report::new)?;
+
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> eyre::Result<()> {
+        let cors_config = cors_configuration(origins)?;
+
+        let result = self
+            .client
+            .put_bucket_cors()
+            .bucket(&self.bucket_name)
+            .cors_configuration(cors_config)
+            .send()
+            .await
+            // Handle "NotImplemented" errors (some s3 compatible servers don't have CORS support)
+            .accept_err_if(|error| error.is_not_implemented())
+            //
+            .inspect_err(|error| tracing::error!(?error, "failed to add bucket cors"))
+            .map_err(eyre::Report::new)?;
+
+        if result.is_err() {
+            tracing::warn!("storage s3 backend does not support PutBucketCors.. skipping..");
+            return Ok(());
+        }
+
+        Ok(())
     }
 }
 
@@ -139,12 +183,12 @@ fn sqs_notification_configuration(sqs_arn: &str) -> eyre::Result<NotificationCon
 
 #[async_trait]
 impl Storage for S3StorageLayer {
-    fn bucket_name(&self) -> String {
+    fn name(&self) -> String {
         self.bucket_name.clone()
     }
 
     #[tracing::instrument(skip(self))]
-    async fn create_bucket(&self) -> eyre::Result<CreateBucketOutcome> {
+    async fn create(&self) -> eyre::Result<CreateBucketOutcome> {
         let bucket_region = self.bucket_region()?;
         let mut builder = self.client.create_bucket().bucket(&self.bucket_name);
 
@@ -181,7 +225,7 @@ impl Storage for S3StorageLayer {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn bucket_exists(&self) -> eyre::Result<bool> {
+    async fn exists(&self) -> eyre::Result<bool> {
         let result = self
             .client
             .head_bucket()
@@ -196,7 +240,7 @@ impl Storage for S3StorageLayer {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn delete_bucket(&self) -> eyre::Result<()> {
+    async fn delete(&self) -> eyre::Result<()> {
         let result = self
             .client
             .delete_bucket()
@@ -311,49 +355,6 @@ impl Storage for S3StorageLayer {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn add_bucket_notifications(&self, sqs_arn: &str) -> eyre::Result<()> {
-        let notify_config = sqs_notification_configuration(sqs_arn)?;
-
-        // Connect the S3 bucket for file upload notifications
-        self.client
-            .put_bucket_notification_configuration()
-            .bucket(&self.bucket_name)
-            .notification_configuration(notify_config)
-            .send()
-            .await
-            //
-            .inspect_err(|error| tracing::error!(?error, "failed to add bucket notification queue"))
-            .map_err(eyre::Report::new)?;
-
-        Ok(())
-    }
-
-    #[tracing::instrument(skip(self))]
-    async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> eyre::Result<()> {
-        let cors_config = cors_configuration(origins)?;
-
-        let result = self
-            .client
-            .put_bucket_cors()
-            .bucket(&self.bucket_name)
-            .cors_configuration(cors_config)
-            .send()
-            .await
-            // Handle "NotImplemented" errors (some s3 compatible servers don't have CORS support)
-            .accept_err_if(|error| error.is_not_implemented())
-            //
-            .inspect_err(|error| tracing::error!(?error, "failed to add bucket cors"))
-            .map_err(eyre::Report::new)?;
-
-        if result.is_err() {
-            tracing::warn!("storage s3 backend does not support PutBucketCors.. skipping..");
-            return Ok(());
-        }
-
-        Ok(())
-    }
-
-    #[tracing::instrument(skip(self))]
     async fn delete_file(&self, key: &str) -> eyre::Result<()> {
         let _result = self
             .client
@@ -399,6 +400,19 @@ impl Storage for S3StorageLayer {
     #[tracing::instrument(skip(self))]
     async fn apply_migration(&self, name: &str) -> eyre::Result<()> {
         apply_migration(self, name).await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn update_configuration(&self, update: UpdateStorageConfiguration) -> eyre::Result<()> {
+        if let Some(sns_arn) = update.sns_arn {
+            self.add_bucket_notifications(&sns_arn).await?;
+        }
+
+        if let Some(origins) = update.origins {
+            self.set_bucket_cors_origins(origins).await?;
+        }
+
         Ok(())
     }
 

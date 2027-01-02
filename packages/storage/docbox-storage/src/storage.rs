@@ -9,37 +9,40 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 
-use crate::{CreateBucketOutcome, FileStream, PresignedRequest, UploadFileOptions};
+use crate::{
+    CreateBucketOutcome, FileStream, PresignedRequest, UpdateStorageConfiguration,
+    UploadFileOptions,
+};
 
 /// Core functionality that each storage backend must implement
 #[async_trait]
 pub trait Storage: Send + Sync + 'static {
-    /// Get the name of the bucket
-    fn bucket_name(&self) -> String;
+    /// Get the name of the storage instance
+    fn name(&self) -> String;
 
-    /// Creates the tenant storage bucket
+    /// Creates the storage instance
     ///
-    /// In the event that the bucket already exists, this is treated as a
-    /// [`Ok`] result rather than an error
-    async fn create_bucket(&self) -> eyre::Result<CreateBucketOutcome>;
+    /// If the instance already exists [`CreateBucketOutcome::Existing`] is returned
+    /// rather than an error
+    async fn create(&self) -> eyre::Result<CreateBucketOutcome>;
 
-    /// Checks if the bucket exists
-    async fn bucket_exists(&self) -> eyre::Result<bool>;
+    /// Checks if the storage has been created
+    async fn exists(&self) -> eyre::Result<bool>;
 
-    /// Deletes the tenant storage bucket
+    /// Deletes the storage instance
     ///
-    /// In the event that the bucket did not exist before calling this
-    /// function this is treated as an [`Ok`] result
-    async fn delete_bucket(&self) -> eyre::Result<()>;
+    /// If the storage instance does not exist this is treated as an [`Ok`]
+    /// result rather than an error
+    async fn delete(&self) -> eyre::Result<()>;
 
-    /// Create a presigned file upload URL
+    /// Create a presigned file upload request
     async fn create_presigned(
         &self,
         key: &str,
         size: i64,
     ) -> eyre::Result<(PresignedRequest, DateTime<Utc>)>;
 
-    /// Create a presigned file download URL
+    /// Create a presigned file download request
     ///
     /// Presigned download creation will succeed even if the requested key
     /// is not present
@@ -49,7 +52,7 @@ pub trait Storage: Send + Sync + 'static {
         expires_in: Duration,
     ) -> eyre::Result<(PresignedRequest, DateTime<Utc>)>;
 
-    /// Uploads a file
+    /// Uploads a file to the storage instance
     async fn upload_file(
         &self,
         key: &str,
@@ -57,11 +60,8 @@ pub trait Storage: Send + Sync + 'static {
         options: UploadFileOptions,
     ) -> eyre::Result<()>;
 
-    /// Add the SNS notification to a bucket
-    async fn add_bucket_notifications(&self, sns_arn: &str) -> eyre::Result<()>;
-
-    /// Sets the allowed CORS origins for accessing the storage from the frontend
-    async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> eyre::Result<()>;
+    /// Update configuration for the storage instance
+    async fn update_configuration(&self, update: UpdateStorageConfiguration) -> eyre::Result<()>;
 
     /// Deletes the file with the provided `key`
     ///

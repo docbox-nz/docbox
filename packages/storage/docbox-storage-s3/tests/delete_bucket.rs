@@ -7,11 +7,11 @@ async fn test_delete_bucket_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
-    storage.delete_bucket().await.unwrap();
+    storage.create().await.unwrap();
+    storage.delete().await.unwrap();
 
     // Bucket should not exist
-    assert!(!storage.bucket_exists().await.unwrap());
+    assert!(!storage.exists().await.unwrap());
 }
 
 /// Tests that a bucket can be "deleted" safely twice without throwing
@@ -22,12 +22,12 @@ async fn test_delete_bucket_docker_safe_double_delete() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
-    storage.delete_bucket().await.unwrap();
-    storage.delete_bucket().await.unwrap();
+    storage.create().await.unwrap();
+    storage.delete().await.unwrap();
+    storage.delete().await.unwrap();
 
     // Bucket should not exist
-    assert!(!storage.bucket_exists().await.unwrap());
+    assert!(!storage.exists().await.unwrap());
 }
 
 /// Tests that a bucket can be "deleted" even if it
@@ -38,8 +38,8 @@ async fn test_delete_bucket_docker_safe_delete_missing() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.delete_bucket().await.unwrap();
+    storage.delete().await.unwrap();
 
     // Bucket should not exist
-    assert!(!storage.bucket_exists().await.unwrap());
+    assert!(!storage.exists().await.unwrap());
 }

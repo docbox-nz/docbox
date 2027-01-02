@@ -37,7 +37,7 @@ async fn test_upload_file_presigned_docker() {
 
     let data = b"test";
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     let (request, _date) = storage
         .create_presigned("test.txt", data.len() as i64)
         .await
@@ -67,7 +67,7 @@ async fn test_upload_file_duplicate_key_override_docker() {
     {
         let data = b"test";
 
-        storage.create_bucket().await.unwrap();
+        storage.create().await.unwrap();
         let (request, _date) = storage
             .create_presigned("test.txt", data.len() as i64)
             .await

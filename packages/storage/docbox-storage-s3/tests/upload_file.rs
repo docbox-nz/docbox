@@ -8,7 +8,7 @@ async fn test_upload_file_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     storage
         .upload_file(
             "test.txt",
@@ -39,7 +39,7 @@ async fn test_upload_file_duplicate_key_override_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     storage
         .upload_file(
             "test.txt",

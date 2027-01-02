@@ -8,7 +8,7 @@ async fn test_delete_file_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     storage
         .upload_file(
             "test.txt",
@@ -31,7 +31,7 @@ async fn test_delete_file_unknown_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
 
     storage.delete_file("test.txt").await.unwrap();
     storage.delete_file("test.txt").await.unwrap();

@@ -1,5 +1,6 @@
 use docbox_core::{
     database::{DbErr, models::tenant::Tenant, sqlx::types::Uuid},
+    storage::UpdateStorageConfiguration,
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_management_interface::{
@@ -265,7 +266,10 @@ impl DocboxManagementInterface for ManagedServerInterface {
             .create_storage(tenant.storage_layer_options());
 
         storage
-            .set_bucket_cors_origins(input.origins)
+            .update_configuration(UpdateStorageConfiguration {
+                origins: Some(input.origins),
+                ..Default::default()
+            })
             .await
             .map_err(|err| DynServiceError::from(ManagementStorageLayerErr(err)))?;
 

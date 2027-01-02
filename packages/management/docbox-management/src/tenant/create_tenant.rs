@@ -16,7 +16,7 @@ use docbox_core::{
     },
     search::{SearchIndex, SearchIndexFactory},
     secrets::SecretsManager,
-    storage::{CreateBucketOutcome, Storage, StorageFactory},
+    storage::{CreateBucketOutcome, Storage, StorageFactory, UpdateStorageConfiguration},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use serde::{Deserialize, Serialize};
@@ -71,13 +71,9 @@ pub enum CreateTenantError {
     #[error("failed to create tenant storage bucket: {0}")]
     CreateStorageBucket(eyre::Report),
 
-    /// Failed to setup the S3 bucket CORS rules
-    #[error("failed to setup s3 notification rules: {0}")]
-    SetupS3Notifications(eyre::Report),
-
-    /// Failed to setup the storage bucket CORS rules
-    #[error("failed to setup storage origin rules rules: {0}")]
-    SetupStorageOrigins(eyre::Report),
+    /// Failed to setup the storage configuration
+    #[error("failed to setup storage configuration: {0}")]
+    UpdateStorageConfigurations(eyre::Report),
 
     /// Failed to create the search index
     #[error("failed to create tenant search index: {0}")]
@@ -156,7 +152,7 @@ impl CreateTenantRollbackData {
 
         // Rollback storage
         if let Some(storage) = self.storage.take()
-            && let Err(error) = storage.delete_bucket().await
+            && let Err(error) = storage.delete().await
         {
             tracing::error!(?error, "failed to rollback created tenant storage bucket");
         }
@@ -571,7 +567,7 @@ async fn create_tenant_storage(
     let storage: Arc<dyn Storage> =
         Arc::from(storage.create_storage(tenant.storage_layer_options()));
     let outcome = storage
-        .create_bucket()
+        .create()
         .await
         .inspect_err(|error| tracing::error!(?error, "failed to create tenant bucket"))
         .map_err(CreateTenantError::CreateStorageBucket)?;
@@ -581,25 +577,19 @@ async fn create_tenant_storage(
         rollback.storage = Some(storage.clone());
     }
 
-    // Connect the S3 bucket for file upload notifications
-    if let Some(s3_queue_arn) = s3_queue_arn {
-        storage
-            .add_bucket_notifications(&s3_queue_arn)
-            .await
-            .inspect_err(|error| {
-                tracing::error!(?error, "failed to add bucket notification configuration")
-            })
-            .map_err(CreateTenantError::SetupS3Notifications)?;
-    }
-
-    // Setup bucket allowed origins for presigned uploads
-    if !origins.is_empty() {
-        storage
-            .set_bucket_cors_origins(origins)
-            .await
-            .inspect_err(|error| tracing::error!(?error, "failed to add bucket cors rules"))
-            .map_err(CreateTenantError::SetupStorageOrigins)?;
-    }
+    // Update the configuration
+    storage
+        .update_configuration(UpdateStorageConfiguration {
+            sns_arn: s3_queue_arn,
+            origins: if origins.is_empty() {
+                None
+            } else {
+                Some(origins)
+            },
+        })
+        .await
+        .inspect_err(|error| tracing::error!(?error, "failed to update storage configuration"))
+        .map_err(CreateTenantError::UpdateStorageConfigurations)?;
 
     Ok(storage)
 }

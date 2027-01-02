@@ -136,7 +136,7 @@ pub async fn delete_tenant(
             return Err(DeleteTenantError::MissingDeleteContents);
         }
 
-        if let Err(error) = storage.delete_bucket().await {
+        if let Err(error) = storage.delete().await {
             tracing::error!(?error, "failed to delete storage bucket");
             return Err(DeleteTenantError::DeleteBucket(error));
         }

@@ -142,7 +142,7 @@ impl OfficeConverterLambda {
 
 impl ConvertToPdf for OfficeConverterLambda {
     async fn convert_to_pdf(&self, file_bytes: Bytes) -> Result<Bytes, PdfConvertError> {
-        let bucket_name = self.storage.bucket_name();
+        let bucket_name = self.storage.name();
         let input_key = Uuid::new_v4().simple().to_string();
         let output_key = Uuid::new_v4().simple().to_string();
 

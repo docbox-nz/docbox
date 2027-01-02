@@ -63,7 +63,7 @@ pub async fn test_tenant_storage(options: StorageOptions) -> (Box<dyn Storage>, 
     let storage_container = test_rustfs_container().await;
     let storage = test_storage_factory(&storage_container).await;
     let storage = storage.create_storage(options);
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
 
     let migrations = storage.get_pending_migrations(vec![]).await.unwrap();
     for migration in migrations {

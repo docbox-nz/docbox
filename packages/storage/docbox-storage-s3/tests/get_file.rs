@@ -8,7 +8,7 @@ async fn test_get_file_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     storage
         .upload_file(
             "test.txt",
@@ -39,6 +39,6 @@ async fn test_get_unknown_file_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     _ = storage.get_file("test.txt").await.unwrap_err();
 }

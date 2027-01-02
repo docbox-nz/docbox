@@ -53,3 +53,13 @@ pub struct PresignedRequest {
     /// The HTTP request headers
     pub headers: HashMap<String, String>,
 }
+
+/// Update options on a storage instance
+#[derive(Debug, Default, Clone)]
+pub struct UpdateStorageConfiguration {
+    /// Optional SNS notification to add notifications for S3 backends
+    pub sns_arn: Option<String>,
+
+    /// Optional list of accepted origins to restrict CORS access
+    pub origins: Option<Vec<String>>,
+}

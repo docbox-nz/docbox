@@ -7,14 +7,14 @@ async fn test_bucket_exists_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
 
-    let exists = storage.bucket_exists().await.unwrap();
+    let exists = storage.exists().await.unwrap();
     assert!(exists);
 
-    storage.delete_bucket().await.unwrap();
+    storage.delete().await.unwrap();
 
-    let exists = storage.bucket_exists().await.unwrap();
+    let exists = storage.exists().await.unwrap();
     assert!(!exists);
 }
 
@@ -25,5 +25,5 @@ async fn test_bucket_exists_initial_non_existing_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    assert!(!storage.bucket_exists().await.unwrap());
+    assert!(!storage.exists().await.unwrap());
 }

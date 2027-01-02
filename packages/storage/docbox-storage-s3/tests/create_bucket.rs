@@ -7,7 +7,7 @@ async fn test_create_bucket_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
 }
 
 /// Tests that creating a duplicate bucket is silently handled
@@ -17,6 +17,6 @@ async fn test_create_duplicate_bucket_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
+    storage.create().await.unwrap();
 }

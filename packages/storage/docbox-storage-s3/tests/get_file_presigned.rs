@@ -35,7 +35,7 @@ async fn test_get_file_presigned_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     storage
         .upload_file(
             "test.txt",
@@ -73,7 +73,7 @@ async fn test_get_unknown_file_presigned_docker() {
     let storage_factory = test_storage_factory(&container).await;
     let storage = storage_factory.create_test_storage();
 
-    storage.create_bucket().await.unwrap();
+    storage.create().await.unwrap();
     let (request, _date) = storage
         .create_presigned_download("test.txt", Duration::from_secs(60))
         .await
