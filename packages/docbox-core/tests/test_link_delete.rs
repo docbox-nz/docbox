@@ -89,11 +89,9 @@ async fn test_delete_link_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("Test Link".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Test Link".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -106,11 +104,9 @@ async fn test_delete_link_success() {
 
     // Ensure the value is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("http://example.com".to_string()),
-            include_content: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("http://example.com".to_string());
+        request.include_content = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)

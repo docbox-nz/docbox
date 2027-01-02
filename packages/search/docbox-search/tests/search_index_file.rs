@@ -45,10 +45,8 @@ async fn test_assert_search_index_file(
     search.tests_refresh_and_wait().await.unwrap();
 
     // Search for the page content directly on the file
-    let file_search_request = FileSearchRequest {
-        query: Some("test".to_string()),
-        ..Default::default()
-    };
+    let mut file_search_request = FileSearchRequest::default();
+    file_search_request.query = Some("test".to_string());
     let results = search
         .search_index_file(&document_box.scope, file.id, file_search_request)
         .await
@@ -56,10 +54,8 @@ async fn test_assert_search_index_file(
     assert_eq!(results.total_hits, 2);
 
     // Search for a match that won't match
-    let file_search_request = FileSearchRequest {
-        query: Some("unknown thing thats not present".to_string()),
-        ..Default::default()
-    };
+    let mut file_search_request = FileSearchRequest::default();
+    file_search_request.query = Some("unknown thing thats not present".to_string());
     let results = search
         .search_index_file(&document_box.scope, file.id, file_search_request)
         .await

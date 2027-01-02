@@ -76,11 +76,9 @@ async fn test_update_folder_name_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("Test Folder".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Test Folder".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -93,11 +91,9 @@ async fn test_update_folder_name_success() {
 
     // Ensure the new name is correctly indexed and searchable
     {
-        let request = SearchRequest {
-            query: Some("Other Name Which Should Never Match".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Other Name Which Should Never Match".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -210,10 +206,8 @@ async fn test_update_folder_folder_success() {
 
     // Ensure the folder is no longer apart of the old folder
     {
-        let request = SearchRequest {
-            folder_id: Some(test_folder.id),
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.folder_id = Some(test_folder.id);
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -226,10 +220,8 @@ async fn test_update_folder_folder_success() {
 
     // Ensure the folder is apart of the new folder
     {
-        let request = SearchRequest {
-            folder_id: Some(new_folder.id),
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.folder_id = Some(new_folder.id);
 
         let result = search
             .search_index(&["test".to_string()], request, None)

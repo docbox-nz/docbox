@@ -43,12 +43,11 @@ async fn test_assert_add_data(search: &dyn SearchIndex, tenant: &Tenant, pool: &
     search.tests_refresh_and_wait().await.unwrap();
 
     // Search for the file by name
-    let search_request = SearchRequest {
-        query: Some(file.name),
-        include_name: true,
-        include_content: false,
-        ..Default::default()
-    };
+    let mut search_request = SearchRequest::default();
+    search_request.query = Some(file.name);
+    search_request.include_name = true;
+    search_request.include_content = false;
+
     let results = search
         .search_index(slice::from_ref(&document_box.scope), search_request, None)
         .await
@@ -56,12 +55,10 @@ async fn test_assert_add_data(search: &dyn SearchIndex, tenant: &Tenant, pool: &
     assert_eq!(results.total_hits, 1);
 
     // Search for the file by content
-    let search_request = SearchRequest {
-        query: Some("test page".to_string()),
-        include_name: true,
-        include_content: true,
-        ..Default::default()
-    };
+    let mut search_request = SearchRequest::default();
+    search_request.query = Some("test page".to_string());
+    search_request.include_name = true;
+    search_request.include_content = true;
     let results = search
         .search_index(slice::from_ref(&document_box.scope), search_request, None)
         .await
@@ -69,10 +66,8 @@ async fn test_assert_add_data(search: &dyn SearchIndex, tenant: &Tenant, pool: &
     assert_eq!(results.total_hits, 1);
 
     // Search for the page content directly on the file
-    let file_search_request = FileSearchRequest {
-        query: Some("test".to_string()),
-        ..Default::default()
-    };
+    let mut file_search_request = FileSearchRequest::default();
+    file_search_request.query = Some("test".to_string());
     let results = search
         .search_index_file(&document_box.scope, file.id, file_search_request)
         .await

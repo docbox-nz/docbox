@@ -133,6 +133,7 @@ pub struct PageResult {
 /// boxes
 #[derive(Default, Debug, Validate, Deserialize, Serialize, ToSchema)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct AdminSearchRequest {
     #[garde(skip)]
     #[schema(value_type = Vec<String>)]
@@ -146,6 +147,7 @@ pub struct AdminSearchRequest {
 /// Request to search within a file
 #[derive(Default, Debug, Validate, Deserialize, Serialize, ToSchema)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct FileSearchRequest {
     /// The search query
     #[garde(skip)]
@@ -169,6 +171,7 @@ pub struct StringMime(#[serde_as(as = "serde_with::DisplayFromStr")] pub Mime);
 /// Request to search within a document box
 #[derive(Default, Debug, Validate, Deserialize, Serialize, ToSchema)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct SearchRequest {
     /// The search query
     #[garde(skip)]

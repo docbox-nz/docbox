@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 #![recursion_limit = "256"]
+
 //! Search index abstraction with multiple supported backends
 
 pub mod models;

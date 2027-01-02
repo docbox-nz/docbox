@@ -2279,7 +2279,6 @@ dependencies = [
  "docbox-secrets-memory",
  "eyre",
  "garde",
- "itertools 0.15.0",
  "mime",
  "serde",
  "serde_json",
@@ -2390,7 +2389,7 @@ dependencies = [
 
 [[package]]
 name = "docbox-secrets"
-version = "0.7.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "eyre",

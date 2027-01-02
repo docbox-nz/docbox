@@ -34,7 +34,6 @@ mime.workspace = true
 
 utoipa.workspace = true
 
-itertools.workspace = true
 async-trait.workspace = true
 
 [dev-dependencies]

@@ -84,11 +84,9 @@ async fn test_delete_folder_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("Test Folder".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Test Folder".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -236,11 +234,9 @@ async fn test_delete_folder_children_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("Sub Folder".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Sub Folder".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)

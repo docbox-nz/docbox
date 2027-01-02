@@ -163,29 +163,19 @@ async fn test_search() {
     // we force one immediately for the test so we can see the results
     search.tests_refresh_and_wait().await.unwrap();
 
+    let mut request = SearchRequest::default();
+    request.query = Some(SEARCH_TEXT_PHRASE.to_string());
+    request.include_content = true;
     let results = search
-        .search_index(
-            &["test".to_string()],
-            SearchRequest {
-                query: Some(SEARCH_TEXT_PHRASE.to_string()),
-                include_content: true,
-                ..Default::default()
-            },
-            None,
-        )
+        .search_index(&["test".to_string()], request, None)
         .await
         .unwrap();
 
     assert_eq!(results.total_hits, 1);
+    let mut request = FileSearchRequest::default();
+    request.query = Some(SEARCH_TEXT_PHRASE.to_string());
     let results = search
-        .search_index_file(
-            &"test".to_string(),
-            SEED_FILE_ID,
-            FileSearchRequest {
-                query: Some(SEARCH_TEXT_PHRASE.to_string()),
-                ..Default::default()
-            },
-        )
+        .search_index_file(&"test".to_string(), SEED_FILE_ID, request)
         .await
         .unwrap();
 
@@ -256,16 +246,11 @@ async fn test_search_database() {
 
     for i in 0..ITERATIONS {
         let start = Instant::now();
+        let mut request = SearchRequest::default();
+        request.query = Some(SEARCH_TEXT_PHRASE.to_string());
+        request.include_content = true;
         let results = search
-            .search_index(
-                &["test".to_string()],
-                SearchRequest {
-                    query: Some(SEARCH_TEXT_PHRASE.to_string()),
-                    include_content: true,
-                    ..Default::default()
-                },
-                None,
-            )
+            .search_index(&["test".to_string()], request, None)
             .await
             .unwrap();
         let elapsed = start.elapsed();
@@ -290,16 +275,11 @@ async fn test_search_database() {
 
     for i in 0..ITERATIONS {
         let start = Instant::now();
+        let mut request = SearchRequest::default();
+        request.query = Some(SEARCH_TEXT_PHRASE_2.to_string());
+        request.include_content = true;
         let results = search
-            .search_index(
-                &["test".to_string()],
-                SearchRequest {
-                    query: Some(SEARCH_TEXT_PHRASE_2.to_string()),
-                    include_content: true,
-                    ..Default::default()
-                },
-                None,
-            )
+            .search_index(&["test".to_string()], request, None)
             .await
             .unwrap();
         let elapsed = start.elapsed();
@@ -387,16 +367,11 @@ async fn test_search_typesense() {
 
     for i in 0..ITERATIONS {
         let start = Instant::now();
+        let mut request = SearchRequest::default();
+        request.query = Some(SEARCH_TEXT_PHRASE.to_string());
+        request.include_content = true;
         let results = search
-            .search_index(
-                &["test".to_string()],
-                SearchRequest {
-                    query: Some(SEARCH_TEXT_PHRASE.to_string()),
-                    include_content: true,
-                    ..Default::default()
-                },
-                None,
-            )
+            .search_index(&["test".to_string()], request, None)
             .await
             .unwrap();
         let elapsed = start.elapsed();
@@ -421,16 +396,11 @@ async fn test_search_typesense() {
 
     for i in 0..ITERATIONS {
         let start = Instant::now();
+        let mut request = SearchRequest::default();
+        request.query = Some(SEARCH_TEXT_PHRASE_2.to_string());
+        request.include_content = true;
         let results = search
-            .search_index(
-                &["test".to_string()],
-                SearchRequest {
-                    query: Some(SEARCH_TEXT_PHRASE_2.to_string()),
-                    include_content: true,
-                    ..Default::default()
-                },
-                None,
-            )
+            .search_index(&["test".to_string()], request, None)
             .await
             .unwrap();
         let elapsed = start.elapsed();
