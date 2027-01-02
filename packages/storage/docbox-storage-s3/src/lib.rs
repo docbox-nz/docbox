@@ -12,14 +12,32 @@
 //! * `DOCBOX_S3_ACCESS_KEY_ID` - Access key ID when using a custom S3 endpoint
 //! * `DOCBOX_S3_ACCESS_KEY_SECRET` - Access key secret when using a custom S3 endpoint
 
+type S3Client = aws_sdk_s3::Client;
+
 mod aws_file_stream;
 mod config;
-mod error;
 mod factory;
 mod layer;
 mod migrations;
-mod prelude;
 
-pub use prelude::*;
+pub use crate::{
+    config::{CustomS3Endpoint, S3Endpoint, S3StorageLayerFactoryConfig},
+    factory::S3StorageLayerFactory,
+    layer::S3StorageLayer,
+};
 
-type S3Client = aws_sdk_s3::Client;
+/// Internal helper trait for this crate to handle the fallible cases of errors
+/// to transform Result<Success, Error> into Result<Result<Success, Okay Error>, Bad Error>
+trait ResultExt<T, E> {
+    fn accept_err_if(self, is_safe: impl FnOnce(&E) -> bool) -> Result<Result<T, E>, E>;
+}
+
+impl<T, E> ResultExt<T, E> for Result<T, E> {
+    fn accept_err_if(self, is_safe: impl FnOnce(&E) -> bool) -> Result<Result<T, E>, E> {
+        match self {
+            Ok(value) => Ok(Ok(value)),
+            Err(error) if is_safe(&error) => Ok(Err(error)),
+            Err(error) => Err(error),
+        }
+    }
+}

@@ -15,26 +15,12 @@ use aws_config::SdkConfig;
 use aws_sdk_secretsmanager::config::{Credentials, SharedCredentialsProvider};
 use docbox_secrets::{Secret, SecretsManager, SetSecretOutcome};
 use eyre::Context;
-use serde::{Deserialize, Serialize};
-use std::fmt::Debug;
+
+mod config;
+
+pub use config::{AwsSecretManagerConfig, AwsSecretsEndpoint, CustomSecretsEndpoint};
 
 type SecretsManagerClient = aws_sdk_secretsmanager::Client;
-
-/// Config for the JSON secret manager
-#[derive(Debug, Default, Clone, Deserialize, Serialize)]
-#[serde(default)]
-pub struct AwsSecretManagerConfig {
-    /// Endpoint to use for requests
-    pub endpoint: AwsSecretsEndpoint,
-}
-
-impl AwsSecretManagerConfig {
-    /// Load a [AwsSecretManagerConfig] from the current environment
-    pub fn from_env() -> eyre::Result<Self> {
-        let endpoint = AwsSecretsEndpoint::from_env()?;
-        Ok(Self { endpoint })
-    }
-}
 
 /// AWS secrets manager backed secrets
 #[derive(Clone)]
@@ -42,86 +28,39 @@ pub struct AwsSecretManager {
     client: SecretsManagerClient,
 }
 
-/// Endpoint to use for secrets manager operations
-#[derive(Default, Clone, Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum AwsSecretsEndpoint {
-    /// AWS default endpoint
-    #[default]
-    Aws,
-    /// Custom endpoint (Loker or other compatible)
-    Custom {
-        /// Endpoint URL
-        endpoint: String,
-        /// Access key ID to use
-        access_key_id: String,
-        /// Access key secret to use
-        access_key_secret: String,
-    },
-}
-
-impl Debug for AwsSecretsEndpoint {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Aws => write!(f, "Aws"),
-            Self::Custom { endpoint, .. } => f
-                .debug_struct("Custom")
-                .field("endpoint", endpoint)
-                .finish(),
-        }
-    }
-}
-
-impl AwsSecretsEndpoint {
-    /// Load a [SecretsEndpoint] from the current environment
-    pub fn from_env() -> eyre::Result<Self> {
-        match std::env::var("DOCBOX_SECRETS_ENDPOINT") {
-            // Using a custom secrets endpoint
-            Ok(endpoint_url) => {
-                let access_key_id = std::env::var("DOCBOX_SECRETS_ACCESS_KEY_ID")
-                    .wrap_err("cannot use DOCBOX_SECRETS_ACCESS_KEY_ID without specifying DOCBOX_SECRETS_ACCESS_KEY_ID")?;
-                let access_key_secret = std::env::var("DOCBOX_SECRETS_ACCESS_KEY_SECRET")
-                    .wrap_err("cannot use DOCBOX_SECRETS_ACCESS_KEY_SECRET without specifying DOCBOX_SECRETS_ACCESS_KEY_SECRET")?;
-
-                Ok(AwsSecretsEndpoint::Custom {
-                    endpoint: endpoint_url,
-                    access_key_id,
-                    access_key_secret,
-                })
-            }
-            Err(_) => Ok(AwsSecretsEndpoint::Aws),
-        }
-    }
-}
-
 impl AwsSecretManager {
     /// Create a [AwsSecretManager] from a [SdkConfig]
     pub fn from_config(aws_config: &SdkConfig, config: AwsSecretManagerConfig) -> Self {
-        let client = match config.endpoint {
-            AwsSecretsEndpoint::Aws => SecretsManagerClient::new(aws_config),
-            AwsSecretsEndpoint::Custom {
-                endpoint,
-                access_key_id,
-                access_key_secret,
-            } => {
-                // Apply custom credentials and endpoint
-                let credentials =
-                    Credentials::new(access_key_id, access_key_secret, None, None, "docbox");
-                let aws_config = aws_config
-                    .to_builder()
-                    .endpoint_url(endpoint)
-                    .credentials_provider(SharedCredentialsProvider::new(credentials))
-                    .build();
-                SecretsManagerClient::new(&aws_config)
-            }
-        };
-
-        Self::new(client)
+        match config.endpoint {
+            AwsSecretsEndpoint::Aws => Self::aws(aws_config),
+            AwsSecretsEndpoint::Custom(endpoint) => Self::custom_endpoint(aws_config, endpoint),
+        }
     }
 
-    /// Create a [AwsSecretManager] from a [SecretsManagerClient]
-    pub fn new(client: SecretsManagerClient) -> Self {
-        Self { client }
+    fn aws(aws_config: &SdkConfig) -> Self {
+        Self {
+            client: SecretsManagerClient::new(aws_config),
+        }
+    }
+
+    fn custom_endpoint(aws_config: &SdkConfig, endpoint: CustomSecretsEndpoint) -> Self {
+        let CustomSecretsEndpoint {
+            endpoint,
+            access_key_id,
+            access_key_secret,
+        } = endpoint;
+
+        // Apply custom credentials and endpoint
+        let credentials = Credentials::new(access_key_id, access_key_secret, None, None, "docbox");
+        let aws_config = aws_config
+            .to_builder()
+            .endpoint_url(endpoint)
+            .credentials_provider(SharedCredentialsProvider::new(credentials))
+            .build();
+
+        Self {
+            client: SecretsManagerClient::new(&aws_config),
+        }
     }
 }
 

@@ -21,4 +21,4 @@ thiserror.workspace = true
 uuid.workspace = true
 
 # Async traits
-async-trait = "0.1.0"
+async-trait.workspace = true

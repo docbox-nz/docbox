@@ -8,6 +8,7 @@
 use async_trait::async_trait;
 use eyre::WrapErr;
 use serde::de::DeserializeOwned;
+use serde_json::{Error as JsonError, from_slice as json_from_slice, from_str as json_from_str};
 
 /// Outcome from setting a secret
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,9 +67,9 @@ pub async fn parsed_secret<D: DeserializeOwned>(
         None => return Ok(None),
     };
 
-    let value: Result<D, serde_json::Error> = match secret {
-        Secret::String(value) => serde_json::from_str(&value),
-        Secret::Binary(value) => serde_json::from_slice(value.as_ref()),
+    let value: Result<D, JsonError> = match secret {
+        Secret::String(value) => json_from_str(&value),
+        Secret::Binary(value) => json_from_slice(value.as_ref()),
     };
 
     let value = value

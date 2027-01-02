@@ -1,14 +1,15 @@
 use crate::{
-    S3Client,
+    ResultExt, S3Client,
     aws_file_stream::AwsFileStream,
-    error::{
-        DeleteBucketErrorExt, DeleteObjectErrorExt, HeadBucketErrorExt, PutBucketCorsErrorExt,
-        ResultExt,
-    },
     migrations::{apply_migration, get_pending_migrations},
 };
 use async_trait::async_trait;
 use aws_sdk_s3::{
+    error::SdkError,
+    operation::{
+        delete_bucket::DeleteBucketError, delete_object::DeleteObjectError,
+        head_bucket::HeadBucketError, put_bucket_cors::PutBucketCorsError,
+    },
     presigning::PresigningConfig,
     types::{
         BucketLocationConstraint, CorsConfiguration, CorsRule, CreateBucketConfiguration,
@@ -23,7 +24,7 @@ use docbox_storage::{
 };
 use eyre::{Context, ContextCompat};
 use itertools::Itertools;
-use std::time::Duration;
+use std::{error::Error, time::Duration};
 
 /// Storage layer backend by a S3 compatible service
 #[derive(Clone)]
@@ -68,7 +69,7 @@ impl S3StorageLayer {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn add_bucket_notifications(&self, sqs_arn: &str) -> eyre::Result<()> {
+    async fn add_bucket_notifications(&self, sqs_arn: String) -> eyre::Result<()> {
         let notify_config = sqs_notification_configuration(sqs_arn)?;
 
         // Connect the S3 bucket for file upload notifications
@@ -89,6 +90,13 @@ impl S3StorageLayer {
     async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> eyre::Result<()> {
         let cors_config = cors_configuration(origins)?;
 
+        fn is_not_implemented(error: &SdkError<PutBucketCorsError>) -> bool {
+            error
+                .raw_response()
+                // (501 Not Implemented)
+                .is_some_and(|response| response.status().as_u16() == 501)
+        }
+
         let result = self
             .client
             .put_bucket_cors()
@@ -97,7 +105,7 @@ impl S3StorageLayer {
             .send()
             .await
             // Handle "NotImplemented" errors (some s3 compatible servers don't have CORS support)
-            .accept_err_if(|error| error.is_not_implemented())
+            .accept_err_if(is_not_implemented)
             //
             .inspect_err(|error| tracing::error!(?error, "failed to add bucket cors"))
             .map_err(eyre::Report::new)?;
@@ -166,7 +174,7 @@ fn cors_configuration(origins: Vec<String>) -> eyre::Result<CorsConfiguration> {
         .map_err(eyre::Report::new)
 }
 
-fn sqs_notification_configuration(sqs_arn: &str) -> eyre::Result<NotificationConfiguration> {
+fn sqs_notification_configuration(sqs_arn: String) -> eyre::Result<NotificationConfiguration> {
     let queue_config = QueueConfiguration::builder()
         .queue_arn(sqs_arn)
         .events(aws_sdk_s3::types::Event::S3ObjectCreated)
@@ -226,6 +234,12 @@ impl Storage for S3StorageLayer {
 
     #[tracing::instrument(skip(self))]
     async fn exists(&self) -> eyre::Result<bool> {
+        fn is_no_such_bucket(error: &SdkError<HeadBucketError>) -> bool {
+            error
+                .as_service_error()
+                .is_some_and(|error| error.is_not_found())
+        }
+
         let result = self
             .client
             .head_bucket()
@@ -233,7 +247,7 @@ impl Storage for S3StorageLayer {
             .send()
             .await
             // Handle not found error (In this case its an indicator and not an error)
-            .accept_err_if(|error| error.is_no_such_bucket())
+            .accept_err_if(is_no_such_bucket)
             .map_err(eyre::Report::new)?;
 
         Ok(result.is_ok())
@@ -241,6 +255,13 @@ impl Storage for S3StorageLayer {
 
     #[tracing::instrument(skip(self))]
     async fn delete(&self) -> eyre::Result<()> {
+        fn is_no_such_bucket(error: &SdkError<DeleteBucketError>) -> bool {
+            error
+                .as_service_error()
+                .and_then(|err| err.meta().code())
+                .is_some_and(|code| code == "NoSuchBucket")
+        }
+
         let result = self
             .client
             .delete_bucket()
@@ -249,7 +270,7 @@ impl Storage for S3StorageLayer {
             .await
             // Handle the bucket not existing
             // (This is not a failure and indicates the bucket is already deleted)
-            .accept_err_if(DeleteBucketErrorExt::is_no_such_bucket)
+            .accept_err_if(is_no_such_bucket)
             .inspect_err(|error| tracing::error!(?error, "failed to delete bucket"))
             .map_err(eyre::Report::new)?;
 
@@ -356,6 +377,14 @@ impl Storage for S3StorageLayer {
 
     #[tracing::instrument(skip(self))]
     async fn delete_file(&self, key: &str) -> eyre::Result<()> {
+        fn is_no_such_key(error: &SdkError<DeleteObjectError>) -> bool {
+            error
+                .as_service_error()
+                .and_then(|err| err.source())
+                .and_then(|source| source.downcast_ref::<aws_sdk_s3::Error>())
+                .is_some_and(|err| matches!(err, aws_sdk_s3::Error::NoSuchKey(_)))
+        }
+
         let _result = self
             .client
             .delete_object()
@@ -365,7 +394,7 @@ impl Storage for S3StorageLayer {
             .await
             // Handle keys that don't exist in the bucket
             // (This is not a failure and indicates the file is already deleted)
-            .accept_err_if(|error| error.is_no_such_key())
+            .accept_err_if(is_no_such_key)
             //
             .inspect_err(|error| tracing::error!(?error, "failed to delete file object"))
             .map_err(eyre::Report::new)?;
@@ -406,7 +435,7 @@ impl Storage for S3StorageLayer {
     #[tracing::instrument(skip(self))]
     async fn update_configuration(&self, update: UpdateStorageConfiguration) -> eyre::Result<()> {
         if let Some(sns_arn) = update.sns_arn {
-            self.add_bucket_notifications(&sns_arn).await?;
+            self.add_bucket_notifications(sns_arn).await?;
         }
 
         if let Some(origins) = update.origins {

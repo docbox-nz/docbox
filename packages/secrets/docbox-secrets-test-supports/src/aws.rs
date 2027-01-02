@@ -1,6 +1,8 @@
 use aws_config::{BehaviorVersion, Region, SdkConfig};
 use docbox_secrets::SecretsManager;
-use docbox_secrets_aws::{AwsSecretManager, AwsSecretManagerConfig, AwsSecretsEndpoint};
+use docbox_secrets_aws::{
+    AwsSecretManager, AwsSecretManagerConfig, AwsSecretsEndpoint, CustomSecretsEndpoint,
+};
 use testcontainers::{
     ContainerAsync, GenericImage, ImageExt,
     core::{IntoContainerPort, WaitFor},
@@ -47,11 +49,11 @@ pub async fn test_aws_secrets_manager_client(
     Box::new(AwsSecretManager::from_config(
         &aws_config,
         AwsSecretManagerConfig {
-            endpoint: AwsSecretsEndpoint::Custom {
+            endpoint: AwsSecretsEndpoint::Custom(CustomSecretsEndpoint {
                 endpoint: url,
                 access_key_id: TEST_ACCESS_KEY_ID.to_string(),
                 access_key_secret: TEST_ACCESS_KEY_SECRET.to_string(),
-            },
+            }),
         },
     ))
 }

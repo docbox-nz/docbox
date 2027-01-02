@@ -65,7 +65,7 @@ impl Debug for CustomS3Endpoint {
 }
 
 impl CustomS3Endpoint {
-    /// Load a [S3Endpoint] from the current environment
+    /// Load a [CustomS3Endpoint] from the current environment
     pub fn from_env() -> eyre::Result<Option<Self>> {
         let endpoint_url = match std::env::var("DOCBOX_S3_ENDPOINT").ok() {
             Some(value) => value,

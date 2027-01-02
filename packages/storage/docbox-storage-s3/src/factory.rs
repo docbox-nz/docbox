@@ -16,6 +16,20 @@ pub struct S3StorageLayerFactory {
 }
 
 impl S3StorageLayerFactory {
+    /// Create a [S3StorageLayerFactory] from a config
+    pub fn from_config(aws_config: &SdkConfig, config: S3StorageLayerFactoryConfig) -> Self {
+        match config.endpoint {
+            S3Endpoint::Aws => {
+                tracing::debug!("using aws s3 storage layer");
+                Self::aws(aws_config)
+            }
+            S3Endpoint::Custom(custom) => {
+                tracing::debug!("using custom s3 storage layer");
+                Self::custom_endpoint(aws_config, custom)
+            }
+        }
+    }
+
     fn aws(aws_config: &SdkConfig) -> Self {
         let client = S3Client::new(aws_config);
 
@@ -66,20 +80,6 @@ impl S3StorageLayerFactory {
         Self {
             client,
             external_client,
-        }
-    }
-
-    /// Create a [S3StorageLayerFactory] from a config
-    pub fn from_config(aws_config: &SdkConfig, config: S3StorageLayerFactoryConfig) -> Self {
-        match config.endpoint {
-            S3Endpoint::Aws => {
-                tracing::debug!("using aws s3 storage layer");
-                Self::aws(aws_config)
-            }
-            S3Endpoint::Custom(custom) => {
-                tracing::debug!("using custom s3 storage layer");
-                Self::custom_endpoint(aws_config, custom)
-            }
         }
     }
 }
