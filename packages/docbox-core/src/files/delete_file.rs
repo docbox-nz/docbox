@@ -11,7 +11,7 @@ use docbox_database::{
     },
 };
 use docbox_search::SearchIndex;
-use docbox_storage::StorageBackend;
+use docbox_storage::Storage;
 use futures::{StreamExt, stream::FuturesUnordered};
 use thiserror::Error;
 
@@ -48,7 +48,7 @@ pub enum DeleteFileError {
 /// in order to restore them on failure.
 pub async fn delete_file(
     db: &DbPool,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     file: File,

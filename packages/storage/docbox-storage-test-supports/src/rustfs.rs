@@ -1,5 +1,5 @@
 use aws_config::{BehaviorVersion, Region, SdkConfig};
-use docbox_storage::{StorageBackend, StorageBackendFactory, StorageLayerOptions};
+use docbox_storage::{Storage, StorageFactory, StorageOptions};
 use docbox_storage_s3::CustomS3Endpoint;
 use docbox_storage_s3::S3StorageLayerFactory;
 use docbox_storage_s3::S3StorageLayerFactoryConfig;
@@ -40,7 +40,7 @@ fn test_sdk_config() -> SdkConfig {
 }
 
 /// Create a new storage factory based on the provided rustfs container
-pub async fn test_storage_factory(container: &RustFsContainer) -> Box<dyn StorageBackendFactory> {
+pub async fn test_storage_factory(container: &RustFsContainer) -> Box<dyn StorageFactory> {
     let host = container.0.get_host().await.unwrap();
     let host_port = container.0.get_host_port_ipv4(9000).await.unwrap();
     let url = format!("http://{host}:{host_port}");
@@ -59,12 +59,10 @@ pub async fn test_storage_factory(container: &RustFsContainer) -> Box<dyn Storag
     Box::new(S3StorageLayerFactory::from_config(&aws_config, config))
 }
 
-pub async fn test_tenant_storage(
-    options: StorageLayerOptions,
-) -> (Box<dyn StorageBackend>, RustFsContainer) {
+pub async fn test_tenant_storage(options: StorageOptions) -> (Box<dyn Storage>, RustFsContainer) {
     let storage_container = test_rustfs_container().await;
     let storage = test_storage_factory(&storage_container).await;
-    let storage = storage.create_layer(options);
+    let storage = storage.create_storage(options);
     storage.create_bucket().await.unwrap();
 
     let migrations = storage.get_pending_migrations(vec![]).await.unwrap();

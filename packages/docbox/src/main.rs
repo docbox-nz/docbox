@@ -28,7 +28,7 @@ use docbox_http::{
             office::{OfficeConverter, OfficeConverterConfig, OfficeProcessingLayer},
         },
         search::SearchIndexFactory,
-        storage::StorageBackendFactory,
+        storage::StorageFactory,
         tenant::tenant_cache::TenantCache,
         web_scraper::{WebsiteMetaService, WebsiteMetaServiceConfig},
     },
@@ -137,7 +137,7 @@ async fn server(aws_config: SdkConfig) -> eyre::Result<()> {
 
     // Setup storage factory
     let storage_factory_config = StorageLayerFactoryConfig::from_env()?;
-    let storage_factory: Arc<dyn StorageBackendFactory> = Arc::from(
+    let storage_factory: Arc<dyn StorageFactory> = Arc::from(
         create_storage_backend_factory_from_config(&aws_config, storage_factory_config),
     );
 

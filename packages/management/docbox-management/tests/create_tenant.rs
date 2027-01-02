@@ -92,7 +92,7 @@ async fn test_tenant_creation(
     // Check storage bucket exists
     let bucket_exists = test_tenant
         .storage
-        .create_layer(tenant.storage_layer_options())
+        .create_storage(tenant.storage_layer_options())
         .bucket_exists()
         .await
         .unwrap();

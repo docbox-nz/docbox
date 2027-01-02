@@ -5,7 +5,7 @@ use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_f
 async fn test_delete_bucket_docker() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     storage.create_bucket().await.unwrap();
     storage.delete_bucket().await.unwrap();
@@ -20,7 +20,7 @@ async fn test_delete_bucket_docker() {
 async fn test_delete_bucket_docker_safe_double_delete() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     storage.create_bucket().await.unwrap();
     storage.delete_bucket().await.unwrap();
@@ -36,7 +36,7 @@ async fn test_delete_bucket_docker_safe_double_delete() {
 async fn test_delete_bucket_docker_safe_delete_missing() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     storage.delete_bucket().await.unwrap();
 

@@ -27,7 +27,7 @@ use docbox_processing::{
     process_file,
 };
 use docbox_search::SearchIndex;
-use docbox_storage::StorageBackend;
+use docbox_storage::Storage;
 use futures::{StreamExt, future::BoxFuture};
 use mime::Mime;
 use std::{ops::DerefMut, time::Duration};
@@ -38,7 +38,7 @@ use tracing::Instrument;
 pub async fn reprocess_octet_stream_files(
     db: &DbPool,
     search: &dyn SearchIndex,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
 ) -> DbResult<()> {
     _ = search.create_index().await;
@@ -67,7 +67,7 @@ pub async fn reprocess_octet_stream_files(
         .map(|(file, mime)| -> BoxFuture<'static, ()> {
             let db = db.clone();
             let search = search.boxed_clone();
-            let storage = storage.clone_backend();
+            let storage = storage.boxed_clone();
             let processing = processing.clone();
             let span = span.clone();
 
@@ -163,7 +163,7 @@ pub enum ProcessFileError {
 /// TODO: Handle rollback for failure
 pub async fn perform_process_file(
     db: DbPool,
-    storage: Box<dyn StorageBackend>,
+    storage: Box<dyn Storage>,
     search: Box<dyn SearchIndex>,
     processing: ProcessingLayer,
     mut file: FileWithScope,

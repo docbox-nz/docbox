@@ -16,7 +16,7 @@ use docbox_core::{
     },
     search::{SearchIndex, SearchIndexFactory},
     secrets::SecretsManager,
-    storage::{CreateBucketOutcome, StorageBackend, StorageBackendFactory},
+    storage::{CreateBucketOutcome, Storage, StorageFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use serde::{Deserialize, Serialize};
@@ -139,7 +139,7 @@ pub struct CreateTenantConfig {
 #[derive(Default)]
 struct CreateTenantRollbackData {
     search_index: Option<Box<dyn SearchIndex>>,
-    storage: Option<Arc<dyn StorageBackend>>,
+    storage: Option<Arc<dyn Storage>>,
     secret: Option<(Box<dyn SecretsManager>, String)>,
     database: Option<String>,
     db_role: Option<String>,
@@ -218,7 +218,7 @@ impl CreateTenantRollbackData {
 pub async fn create_tenant(
     db_provider: &impl DatabaseProvider,
     search_factory: &dyn SearchIndexFactory,
-    storage_factory: &dyn StorageBackendFactory,
+    storage_factory: &dyn StorageFactory,
     secrets: &dyn SecretsManager,
     config: CreateTenantConfig,
 ) -> Result<Tenant, CreateTenantError> {
@@ -247,7 +247,7 @@ pub async fn create_tenant(
 async fn create_tenant_inner(
     db_provider: &impl DatabaseProvider,
     search_factory: &dyn SearchIndexFactory,
-    storage_factory: &dyn StorageBackendFactory,
+    storage_factory: &dyn StorageFactory,
     secrets: &dyn SecretsManager,
     config: CreateTenantConfig,
     rollback: &mut CreateTenantRollbackData,
@@ -563,13 +563,13 @@ async fn initialize_tenant_db_secret(
 #[tracing::instrument(skip(storage, rollback))]
 async fn create_tenant_storage(
     tenant: &Tenant,
-    storage: &dyn StorageBackendFactory,
+    storage: &dyn StorageFactory,
     s3_queue_arn: Option<String>,
     origins: Vec<String>,
     rollback: &mut CreateTenantRollbackData,
-) -> Result<Arc<dyn StorageBackend>, CreateTenantError> {
-    let storage: Arc<dyn StorageBackend> =
-        Arc::from(storage.create_layer(tenant.storage_layer_options()));
+) -> Result<Arc<dyn Storage>, CreateTenantError> {
+    let storage: Arc<dyn Storage> =
+        Arc::from(storage.create_storage(tenant.storage_layer_options()));
     let outcome = storage
         .create_bucket()
         .await

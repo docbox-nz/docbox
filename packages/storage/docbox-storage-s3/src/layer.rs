@@ -18,8 +18,7 @@ use aws_sdk_s3::{
 use bytes::Bytes;
 use chrono::{DateTime, TimeDelta, Utc};
 use docbox_storage::{
-    CreateBucketOutcome, FileStream, PresignedRequest, StorageBackend, UploadFileOptions,
-    UploadFileTag,
+    CreateBucketOutcome, FileStream, PresignedRequest, Storage, UploadFileOptions, UploadFileTag,
 };
 use eyre::{Context, ContextCompat};
 use itertools::Itertools;
@@ -139,7 +138,7 @@ fn sqs_notification_configuration(sqs_arn: &str) -> eyre::Result<NotificationCon
 }
 
 #[async_trait]
-impl StorageBackend for S3StorageLayer {
+impl Storage for S3StorageLayer {
     fn bucket_name(&self) -> String {
         self.bucket_name.clone()
     }
@@ -403,7 +402,7 @@ impl StorageBackend for S3StorageLayer {
         Ok(())
     }
 
-    fn clone_backend(&self) -> Box<dyn StorageBackend> {
+    fn boxed_clone(&self) -> Box<dyn Storage> {
         Box::new(self.clone())
     }
 }

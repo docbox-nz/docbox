@@ -26,7 +26,7 @@ use docbox_processing::{
     process_file,
 };
 use docbox_search::SearchIndex;
-use docbox_storage::{StorageBackend, UploadFileOptions};
+use docbox_storage::{Storage, UploadFileOptions};
 use mime::Mime;
 use std::ops::DerefMut;
 use thiserror::Error;
@@ -131,7 +131,7 @@ pub struct UploadedFileData {
 pub async fn upload_file(
     db: &DbPool,
     search: &dyn SearchIndex,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
     events: &TenantEventPublisher,
     upload: UploadFile,
@@ -147,7 +147,7 @@ pub async fn upload_file(
                 tracing::error!(?error, "failed to complete inner file processing");
                 background_rollback_upload_file(
                     search.boxed_clone(),
-                    storage.clone_backend(),
+                    storage.boxed_clone(),
                     upload_state,
                 );
                 return Err(error);
@@ -170,7 +170,7 @@ pub async fn upload_file(
             tracing::error!(?error, "failed to complete inner file processing");
             background_rollback_upload_file(
                 search.boxed_clone(),
-                storage.clone_backend(),
+                storage.boxed_clone(),
                 upload_state,
             );
             return Err(error);
@@ -179,11 +179,7 @@ pub async fn upload_file(
 
     if let Err(error) = db.commit().await {
         tracing::error!(?error, "failed to commit transaction");
-        background_rollback_upload_file(
-            search.boxed_clone(),
-            storage.clone_backend(),
-            upload_state,
-        );
+        background_rollback_upload_file(search.boxed_clone(), storage.boxed_clone(), upload_state);
         return Err(UploadFileError::CommitTransaction(error));
     }
 
@@ -234,7 +230,7 @@ pub struct PreparedUploadData {
 /// - Upload the main file to S3 if not already performed
 async fn upload_file_inner(
     search: &dyn SearchIndex,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
     upload: UploadFile,
     upload_state: &mut UploadFileState,
@@ -438,7 +434,7 @@ fn make_file_record(
 /// to `storage_upload_keys` so that it can be rolled back if any errors
 /// occur
 pub async fn store_generated_files(
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     file: &CreateFile,
     storage_upload_keys: &mut Vec<String>,
     queued_uploads: Vec<QueuedUpload>,
@@ -485,7 +481,7 @@ pub async fn store_generated_files(
 /// Performs a background rollback task on an uploaded file
 fn background_rollback_upload_file(
     search: Box<dyn SearchIndex>,
-    storage: Box<dyn StorageBackend>,
+    storage: Box<dyn Storage>,
     upload_state: UploadFileState,
 ) {
     let span = tracing::Span::current();
@@ -503,7 +499,7 @@ fn background_rollback_upload_file(
 /// on the current upload state
 async fn rollback_upload_file(
     search: &dyn SearchIndex,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     upload_state: UploadFileState,
 ) {
     // Revert upload S3 files

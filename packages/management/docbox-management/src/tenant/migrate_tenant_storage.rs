@@ -6,7 +6,7 @@ use docbox_core::{
         DbErr, DbTransaction, ROOT_DATABASE_NAME,
         models::{tenant::Tenant, tenant_migration::TenantMigration},
     },
-    storage::{StorageBackend, StorageBackendFactory},
+    storage::{Storage, StorageFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use thiserror::Error;
@@ -41,7 +41,7 @@ pub enum MigrateTenantStorageError {
 #[tracing::instrument(skip(db_provider, storage_factory))]
 pub async fn migrate_tenant_storage(
     db_provider: &impl DatabaseProvider,
-    storage_factory: &dyn StorageBackendFactory,
+    storage_factory: &dyn StorageFactory,
     tenant: &Tenant,
     target_migration_name: Option<&str>,
 ) -> Result<(), MigrateTenantStorageError> {
@@ -61,7 +61,7 @@ pub async fn migrate_tenant_storage(
 
     let _tenant_guard = close_pool_on_drop(&tenant_db);
 
-    let storage = storage_factory.create_layer(tenant.storage_layer_options());
+    let storage = storage_factory.create_storage(tenant.storage_layer_options());
 
     // Start transaction
     let mut root_t = root_db
@@ -83,7 +83,7 @@ pub async fn migrate_tenant_storage(
 
 #[tracing::instrument(skip(storage, root_t))]
 pub async fn migrate_tenant_storage_inner(
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     root_t: &mut DbTransaction<'_>,
     tenant: &Tenant,
     target_migration_name: Option<&str>,

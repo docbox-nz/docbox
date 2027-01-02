@@ -262,7 +262,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
         let storage = self
             .server
             .storage
-            .create_layer(tenant.storage_layer_options());
+            .create_storage(tenant.storage_layer_options());
 
         storage
             .set_bucket_cors_origins(input.origins)

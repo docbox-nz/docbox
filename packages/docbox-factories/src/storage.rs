@@ -1,5 +1,5 @@
 use aws_config::SdkConfig;
-use docbox_storage::StorageBackendFactory;
+use docbox_storage::StorageFactory;
 use docbox_storage_s3::{S3StorageLayerFactory, S3StorageLayerFactoryConfig};
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +28,7 @@ impl StorageLayerFactoryConfig {
 pub fn create_storage_backend_factory_from_config(
     aws_config: &SdkConfig,
     config: StorageLayerFactoryConfig,
-) -> Box<dyn StorageBackendFactory> {
+) -> Box<dyn StorageFactory> {
     match config {
         StorageLayerFactoryConfig::S3(config) => {
             Box::new(S3StorageLayerFactory::from_config(aws_config, config))

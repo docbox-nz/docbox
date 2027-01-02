@@ -5,7 +5,7 @@ use docbox_http::core::{
         purge_expired_tasks::safe_purge_expired_tasks,
         purge_expired_website_metadata::safe_purge_expired_website_metadata,
     },
-    storage::StorageBackendFactory,
+    storage::StorageFactory,
 };
 use futures::StreamExt;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ pub enum BackgroundEvent {
 
 pub struct BackgroundTaskData {
     pub db_cache: Arc<DatabasePoolCache>,
-    pub storage: Arc<dyn StorageBackendFactory>,
+    pub storage: Arc<dyn StorageFactory>,
 }
 
 pub async fn perform_background_tasks(data: BackgroundTaskData) {

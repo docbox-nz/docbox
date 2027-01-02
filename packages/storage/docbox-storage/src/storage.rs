@@ -13,7 +13,7 @@ use crate::{CreateBucketOutcome, FileStream, PresignedRequest, UploadFileOptions
 
 /// Core functionality that each storage backend must implement
 #[async_trait]
-pub trait StorageBackend: Send + Sync + 'static {
+pub trait Storage: Send + Sync + 'static {
     /// Get the name of the bucket
     fn bucket_name(&self) -> String;
 
@@ -81,5 +81,5 @@ pub trait StorageBackend: Send + Sync + 'static {
     async fn apply_migration(&self, name: &str) -> eyre::Result<()>;
 
     /// Create a clone of the backend
-    fn clone_backend(&self) -> Box<dyn StorageBackend>;
+    fn boxed_clone(&self) -> Box<dyn Storage>;
 }

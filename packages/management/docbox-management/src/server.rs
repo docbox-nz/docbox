@@ -7,14 +7,13 @@ use docbox_core::{
     aws::SqsClient,
     database::{DatabasePoolCache, DatabasePoolCacheConfig},
     events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
-    factories::{
-        search::create_search_index_factory_from_config,
-        secrets::create_secrets_manager_from_config,
-        storage::create_storage_backend_factory_from_config,
-    },
     search::SearchIndexFactory,
     secrets::{SecretsManager, parsed_secret},
-    storage::StorageBackendFactory,
+    storage::StorageFactory,
+};
+use docbox_factories::{
+    search::create_search_index_factory_from_config, secrets::create_secrets_manager_from_config,
+    storage::create_storage_backend_factory_from_config,
 };
 use std::sync::Arc;
 use thiserror::Error;
@@ -49,7 +48,7 @@ pub struct ManagedServer {
     /// Search access
     pub search: Box<dyn SearchIndexFactory>,
     /// Storage access
-    pub storage: Arc<dyn StorageBackendFactory>,
+    pub storage: Arc<dyn StorageFactory>,
     /// Events access
     pub events: EventPublisherFactory,
 }

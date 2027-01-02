@@ -6,7 +6,7 @@ use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_f
 async fn test_get_file_docker() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     storage.create_bucket().await.unwrap();
     storage
@@ -37,7 +37,7 @@ async fn test_get_file_docker() {
 async fn test_get_unknown_file_docker() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     storage.create_bucket().await.unwrap();
     _ = storage.get_file("test.txt").await.unwrap_err();

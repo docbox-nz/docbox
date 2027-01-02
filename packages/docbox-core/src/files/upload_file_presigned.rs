@@ -20,7 +20,7 @@ use docbox_database::{
 };
 use docbox_processing::{ProcessingConfig, ProcessingError, ProcessingLayer};
 use docbox_search::SearchIndex;
-use docbox_storage::StorageBackend;
+use docbox_storage::Storage;
 use mime::Mime;
 use serde::Serialize;
 use std::{collections::HashMap, str::FromStr};
@@ -103,7 +103,7 @@ pub enum CreatePresignedUploadError {
 /// Create a new presigned file upload request
 pub async fn create_presigned_upload(
     db: &DbPool,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     create: CreatePresigned,
 ) -> Result<PresignedUploadOutcome, CreatePresignedUploadError> {
     let file_key = create_file_key(
@@ -172,7 +172,7 @@ pub struct CompletePresigned {
 pub async fn safe_complete_presigned(
     db_pool: DbPool,
     search: Box<dyn SearchIndex>,
-    storage: Box<dyn StorageBackend>,
+    storage: Box<dyn Storage>,
     events: TenantEventPublisher,
     processing: ProcessingLayer,
     mut complete: CompletePresigned,
@@ -219,7 +219,7 @@ pub async fn safe_complete_presigned(
 pub async fn complete_presigned(
     db: &DbPool,
     search: &dyn SearchIndex,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
     events: &TenantEventPublisher,
     complete: &mut CompletePresigned,

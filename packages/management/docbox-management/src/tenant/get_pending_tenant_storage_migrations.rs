@@ -4,7 +4,7 @@ use docbox_core::{
         DbErr, ROOT_DATABASE_NAME,
         models::{tenant::Tenant, tenant_migration::TenantMigration},
     },
-    storage::StorageBackendFactory,
+    storage::StorageFactory,
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use thiserror::Error;
@@ -21,7 +21,7 @@ pub enum GetPendingTenantMigrationsError {
 #[tracing::instrument(skip(db_provider, storage_factory))]
 pub async fn get_pending_tenant_storage_migrations(
     db_provider: &impl DatabaseProvider,
-    storage_factory: &dyn StorageBackendFactory,
+    storage_factory: &dyn StorageFactory,
     tenant: &Tenant,
 ) -> Result<Vec<String>, GetPendingTenantMigrationsError> {
     // Connect to the root database
@@ -30,7 +30,7 @@ pub async fn get_pending_tenant_storage_migrations(
 
     let applied_migrations =
         TenantMigration::find_by_tenant(&root_db, tenant.id, &tenant.env).await?;
-    let storage = storage_factory.create_layer(tenant.storage_layer_options());
+    let storage = storage_factory.create_storage(tenant.storage_layer_options());
     let migrations = storage
         .get_pending_migrations(
             applied_migrations

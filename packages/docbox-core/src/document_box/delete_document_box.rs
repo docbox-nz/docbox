@@ -10,7 +10,7 @@ use docbox_database::{
     },
 };
 use docbox_search::SearchIndex;
-use docbox_storage::StorageBackend;
+use docbox_storage::Storage;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -33,7 +33,7 @@ pub enum DeleteDocumentBoxError {
 pub async fn delete_document_box(
     db: &DbPool,
     search: &dyn SearchIndex,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     events: &TenantEventPublisher,
     scope: DocumentBoxScopeRawRef<'_>,
 ) -> Result<(), DeleteDocumentBoxError> {

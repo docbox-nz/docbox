@@ -7,7 +7,7 @@ use docbox_database::{
     models::{document_box::WithScope, file::File, folder::Folder, link::Link},
 };
 use docbox_search::SearchIndex;
-use docbox_storage::StorageBackend;
+use docbox_storage::Storage;
 use futures::StreamExt;
 use thiserror::Error;
 
@@ -49,7 +49,7 @@ pub enum InternalDeleteFolderError {
 
 pub async fn delete_folder(
     db: &DbPool,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     folder: Folder,

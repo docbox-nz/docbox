@@ -33,7 +33,7 @@ async fn presigned_request(request: PresignedRequest) -> Response {
 async fn test_get_file_presigned_docker() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     storage.create_bucket().await.unwrap();
     storage
@@ -71,7 +71,7 @@ async fn test_get_file_presigned_docker() {
 async fn test_get_unknown_file_presigned_docker() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     storage.create_bucket().await.unwrap();
     let (request, _date) = storage

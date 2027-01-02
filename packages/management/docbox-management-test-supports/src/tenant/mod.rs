@@ -5,7 +5,7 @@ use docbox_management::{
     core::{
         search::SearchIndexFactory,
         secrets::{Secret, SecretsManager},
-        storage::StorageBackendFactory,
+        storage::StorageFactory,
     },
     database::{DatabasePoolCache, models::tenant::Tenant},
     tenant::create_tenant::{CreateTenantConfig, create_tenant},
@@ -21,7 +21,7 @@ pub struct TestRunnerTenant {
     containers: Vec<Box<dyn Any>>,
 
     pub secrets: Box<dyn SecretsManager>,
-    pub storage: Box<dyn StorageBackendFactory>,
+    pub storage: Box<dyn StorageFactory>,
     pub search: Box<dyn SearchIndexFactory>,
     pub database: Arc<DatabasePoolCache>,
     pub db_provider: TestDatabaseProvider,
@@ -32,7 +32,7 @@ pub struct TestRunnerTenant {
 impl TestRunnerTenant {
     fn new(
         secrets: Box<dyn SecretsManager>,
-        storage: Box<dyn StorageBackendFactory>,
+        storage: Box<dyn StorageFactory>,
         search: Box<dyn SearchIndexFactory>,
         database: Arc<DatabasePoolCache>,
         db_provider: TestDatabaseProvider,
@@ -56,7 +56,7 @@ impl TestRunnerTenant {
 
     async fn create(
         secrets: Box<dyn SecretsManager>,
-        storage: Box<dyn StorageBackendFactory>,
+        storage: Box<dyn StorageFactory>,
         search: Box<dyn SearchIndexFactory>,
         db_container: Arc<DatabaseContainer>,
         config: CreateTenantConfig,

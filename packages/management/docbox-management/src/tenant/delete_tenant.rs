@@ -13,7 +13,7 @@ use docbox_core::{
     events::{EventPublisherFactory, TenantEventPublisher},
     search::{SearchIndex, SearchIndexFactory},
     secrets::{SecretsManager, parsed_secret},
-    storage::{StorageBackend, StorageBackendFactory},
+    storage::{Storage, StorageFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use futures::{StreamExt, TryStreamExt};
@@ -98,7 +98,7 @@ pub struct DeleteTenantOptions {
 pub async fn delete_tenant(
     db_provider: &impl DatabaseProvider,
     search_factory: &dyn SearchIndexFactory,
-    storage_factory: &dyn StorageBackendFactory,
+    storage_factory: &dyn StorageFactory,
     events: &EventPublisherFactory,
     secrets: &dyn SecretsManager,
     config: DeleteTenant,
@@ -115,7 +115,7 @@ pub async fn delete_tenant(
         .ok_or(DeleteTenantError::TenantNotFound)?;
 
     let search = search_factory.create_search_index(&tenant);
-    let storage = storage_factory.create_layer(tenant.storage_layer_options());
+    let storage = storage_factory.create_storage(tenant.storage_layer_options());
     let events = events.create_event_publisher(&tenant);
 
     let options = config.options;
@@ -213,7 +213,7 @@ pub async fn delete_tenant(
 async fn delete_tenant_contents(
     db_provider: &impl DatabaseProvider,
     search: &dyn SearchIndex,
-    storage: &dyn StorageBackend,
+    storage: &dyn Storage,
     events: &TenantEventPublisher,
     tenant: &Tenant,
 ) -> Result<(), DeleteTenantError> {

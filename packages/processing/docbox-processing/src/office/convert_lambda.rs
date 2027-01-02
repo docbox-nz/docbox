@@ -20,9 +20,7 @@ use super::{ConvertToPdf, PdfConvertError};
 use aws_config::SdkConfig;
 use bytes::Bytes;
 use docbox_database::sqlx::types::Uuid;
-use docbox_storage::{
-    StorageBackend, StorageBackendFactory, StorageLayerOptions, UploadFileOptions,
-};
+use docbox_storage::{Storage, StorageFactory, StorageOptions, UploadFileOptions};
 use office_convert_lambda_client::{ConvertError, OfficeConvertLambda, OfficeConvertLambdaOptions};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -97,7 +95,7 @@ impl OfficeConvertLambdaConfig {
 #[derive(Clone)]
 pub struct OfficeConverterLambda {
     client: OfficeConvertLambda,
-    storage: Arc<dyn StorageBackend>,
+    storage: Arc<dyn Storage>,
 }
 
 #[derive(Debug, Error)]
@@ -112,17 +110,17 @@ pub enum OfficeConvertLambdaError {
 }
 
 impl OfficeConverterLambda {
-    pub fn new(client: OfficeConvertLambda, storage: Arc<dyn StorageBackend>) -> Self {
+    pub fn new(client: OfficeConvertLambda, storage: Arc<dyn Storage>) -> Self {
         Self { client, storage }
     }
 
     pub fn from_config(
         aws_config: &SdkConfig,
-        storage: &dyn StorageBackendFactory,
+        storage: &dyn StorageFactory,
         config: OfficeConvertLambdaConfig,
     ) -> Result<Self, OfficeConvertLambdaError> {
         let client = aws_sdk_lambda::Client::new(aws_config);
-        let storage = storage.create_layer(StorageLayerOptions {
+        let storage = storage.create_storage(StorageOptions {
             bucket_name: config.tmp_bucket,
         });
 

@@ -29,7 +29,7 @@ use docbox_core::{
         AdminSearchRequest, AdminSearchResultResponse, AdminUsersResults, SearchResultItem,
         UsersRequest,
     },
-    storage::StorageBackendFactory,
+    storage::StorageFactory,
     tenant::tenant_cache::TenantCache,
 };
 use std::sync::Arc;
@@ -372,7 +372,7 @@ pub async fn flush_tenant_cache(
 )]
 pub async fn http_purge_expired_presigned_tasks(
     Extension(db_cache): Extension<Arc<DatabasePoolCache>>,
-    Extension(storage_factory): Extension<Arc<dyn StorageBackendFactory>>,
+    Extension(storage_factory): Extension<Arc<dyn StorageFactory>>,
 ) -> HttpStatusResult {
     purge_expired_presigned_tasks(db_cache, storage_factory)
         .await

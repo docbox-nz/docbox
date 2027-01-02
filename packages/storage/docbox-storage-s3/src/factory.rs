@@ -4,7 +4,7 @@ use crate::{
 };
 use aws_config::SdkConfig;
 use aws_sdk_s3::config::Credentials;
-use docbox_storage::{StorageBackend, StorageBackendFactory, StorageLayerOptions};
+use docbox_storage::{Storage, StorageFactory, StorageOptions};
 
 /// Storage layer factory backend by a S3 compatible service
 #[derive(Clone)]
@@ -84,8 +84,8 @@ impl S3StorageLayerFactory {
     }
 }
 
-impl StorageBackendFactory for S3StorageLayerFactory {
-    fn create_layer(&self, options: StorageLayerOptions) -> Box<dyn StorageBackend> {
+impl StorageFactory for S3StorageLayerFactory {
+    fn create_storage(&self, options: StorageOptions) -> Box<dyn Storage> {
         Box::new(S3StorageLayer::new(
             self.client.clone(),
             self.external_client.clone(),
@@ -93,7 +93,7 @@ impl StorageBackendFactory for S3StorageLayerFactory {
         ))
     }
 
-    fn clone_backend(&self) -> Box<dyn StorageBackendFactory> {
+    fn boxed_clone(&self) -> Box<dyn StorageFactory> {
         Box::new(self.clone())
     }
 }

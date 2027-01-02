@@ -8,13 +8,13 @@
 
 use std::{collections::HashMap, fmt::Debug};
 
-pub use backend::StorageBackend;
-pub use backend_factory::{StorageBackendFactory, StorageLayerOptions};
 pub use file_stream::FileStream;
+pub use storage::Storage;
+pub use storage_factory::{StorageFactory, StorageOptions};
 
-mod backend;
-mod backend_factory;
 mod file_stream;
+mod storage;
+mod storage_factory;
 
 /// Outcome from creating a bucket
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

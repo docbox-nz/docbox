@@ -33,7 +33,7 @@ async fn presigned_upload(request: PresignedRequest, data: &'static [u8]) {
 async fn test_upload_file_presigned_docker() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     let data = b"test";
 
@@ -61,7 +61,7 @@ async fn test_upload_file_presigned_docker() {
 async fn test_upload_file_duplicate_key_override_docker() {
     let container = test_rustfs_container().await;
     let storage_factory = test_storage_factory(&container).await;
-    let storage = storage_factory.create_test_layer();
+    let storage = storage_factory.create_test_storage();
 
     // First write
     {
