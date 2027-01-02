@@ -40,5 +40,5 @@ async fn test_get_unknown_file_docker() {
     let storage = storage_factory.create_test_layer();
 
     storage.create_bucket().await.unwrap();
-    storage.get_file("test.txt").await.unwrap_err();
+    _ = storage.get_file("test.txt").await.unwrap_err();
 }
