@@ -1,5 +1,8 @@
 use docbox_storage::{PresignedRequest, UploadFileOptions};
-use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
+use docbox_storage_test_supports::{
+    StorageFactoryTestExt,
+    rustfs::{test_rustfs_container, test_storage_factory},
+};
 use reqwest::{
     Response,
     header::{HeaderName, HeaderValue},

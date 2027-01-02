@@ -1,5 +1,8 @@
 use docbox_storage::PresignedRequest;
-use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
+use docbox_storage_test_supports::{
+    StorageFactoryTestExt,
+    rustfs::{test_rustfs_container, test_storage_factory},
+};
 use reqwest::header::{HeaderName, HeaderValue};
 use std::str::FromStr;
 

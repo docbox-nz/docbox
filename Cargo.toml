@@ -62,7 +62,7 @@ docbox-secrets-memory = { version = "0.1.0", path = "packages/secrets/docbox-sec
 docbox-secrets-test-supports = { path = "packages/secrets/docbox-secrets-test-supports" }
 
 # Storage access
-docbox-storage = { version = "0.8.0", path = "packages/storage/docbox-storage" }
+docbox-storage = { version = "1.0.0", path = "packages/storage/docbox-storage" }
 docbox-storage-s3 = { version = "0.1.0", path = "packages/storage/docbox-storage-s3" }
 docbox-storage-test-supports = { path = "packages/storage/docbox-storage-test-supports" }
 

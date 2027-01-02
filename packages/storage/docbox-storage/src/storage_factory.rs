@@ -16,14 +16,6 @@ pub trait StorageFactory: Send + Sync + 'static {
     /// Create a new layer from the factory
     fn create_storage(&self, options: StorageOptions) -> Box<dyn Storage>;
 
-    /// Create a simple layer for testing purposes
-    #[cfg(debug_assertions)]
-    fn create_test_storage(&self) -> Box<dyn Storage> {
-        self.create_storage(StorageOptions {
-            bucket_name: "test".to_string(),
-        })
-    }
-
     /// Create a clone of the factory
     fn boxed_clone(&self) -> Box<dyn StorageFactory>;
 }
