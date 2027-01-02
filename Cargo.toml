@@ -56,13 +56,13 @@ docbox-search-typesense = { version = "0.1.0", path = "packages/search/docbox-se
 docbox-search-test-supports = { path = "packages/search/docbox-search-test-supports" }
 
 # Secret management
-docbox-secrets = { version = "0.7.0", path = "packages/secrets/docbox-secrets" }
+docbox-secrets = { version = "1", path = "packages/secrets/docbox-secrets" }
 docbox-secrets-aws = { version = "0.1.0", path = "packages/secrets/docbox-secrets-aws" }
 docbox-secrets-memory = { version = "0.1.0", path = "packages/secrets/docbox-secrets-memory" }
 docbox-secrets-test-supports = { path = "packages/secrets/docbox-secrets-test-supports" }
 
 # Storage access
-docbox-storage = { version = "1.0.0", path = "packages/storage/docbox-storage" }
+docbox-storage = { version = "1", path = "packages/storage/docbox-storage" }
 docbox-storage-s3 = { version = "0.1.0", path = "packages/storage/docbox-storage-s3" }
 docbox-storage-test-supports = { path = "packages/storage/docbox-storage-test-supports" }
 
