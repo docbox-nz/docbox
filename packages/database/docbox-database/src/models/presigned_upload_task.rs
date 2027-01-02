@@ -77,7 +77,7 @@ impl PartialEq for PresignedUploadTask {
                 .expires_at
                 .timestamp_millis()
                 .eq(&other.expires_at.timestamp_millis())
-            && self.created_by.eq(&self.created_by)
+            && self.created_by.eq(&other.created_by)
             && self.parent_id.eq(&other.parent_id)
             && self.processing_config.eq(&other.processing_config)
     }

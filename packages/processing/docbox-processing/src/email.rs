@@ -12,6 +12,9 @@ use thiserror::Error;
 
 use super::{AdditionalProcessingFile, ProcessingError, ProcessingIndexMetadata, ProcessingOutput};
 
+/// Sane maximum for attachments count (Really big thread with lots of images)
+const MAX_EMAIL_ATTACHMENTS: usize = 1_000;
+
 #[derive(Debug, Error)]
 pub enum EmailProcessingError {
     /// Email is missing at least one From: header
@@ -21,6 +24,9 @@ pub enum EmailProcessingError {
     /// JSON serialization failure for metadata storage
     #[error("failed to serialize email metadata: {0}")]
     MetadataSerialize(serde_json::Error),
+
+    #[error("email contains more than the maximum allowed attachments")]
+    TooManyAttachments,
 }
 
 /// Checks if the provided mime is for an email
@@ -200,7 +206,10 @@ pub fn process_email(
         .parts()
         .filter(|part| part.is_attachment() || part.is_inline());
 
-    for attachment in attachment_parts {
+    for (index, attachment) in attachment_parts.enumerate() {
+        if index >= MAX_EMAIL_ATTACHMENTS {
+            return Err(EmailProcessingError::TooManyAttachments.into());
+        }
         let name = match attachment.attachment_name().map(|value| value.to_string()) {
             Some(value) => value,
             None => {

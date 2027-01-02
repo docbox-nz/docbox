@@ -24,10 +24,16 @@ impl Default for SecretsManagerConfig {
 impl SecretsManagerConfig {
     /// Get the current secret manager config from environment variables
     pub fn from_env() -> eyre::Result<Self> {
-        let variant = std::env::var("DOCBOX_SECRET_MANAGER").unwrap_or_else(|_| "aws".to_string());
+        let variant = match std::env::var("DOCBOX_SECRET_MANAGER") {
+            Ok(value) => value,
+            Err(std::env::VarError::NotPresent) => "aws".to_string(),
+            Err(error) => return Err(error.into()),
+        };
+
         match variant.as_str() {
             "memory" => MemorySecretManagerConfig::from_env().map(Self::Memory),
-            _ => AwsSecretManagerConfig::from_env().map(Self::Aws),
+            "aws" => AwsSecretManagerConfig::from_env().map(Self::Aws),
+            _ => eyre::bail!("DOCBOX_SECRET_MANAGER must be either 'aws' or 'memory'"),
         }
     }
 }

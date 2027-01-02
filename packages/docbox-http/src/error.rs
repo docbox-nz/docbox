@@ -39,6 +39,13 @@ impl Display for DynHttpError {
 
 impl Error for DynHttpError {}
 
+impl DynHttpError {
+    /// Returns the explicitly configured client-facing reason without exposing diagnostic details.
+    pub fn safe_reason(&self) -> String {
+        self.inner.reason()
+    }
+}
+
 /// Handles converting the error into a response (Also logs the error before conversion)
 impl IntoResponse for DynHttpError {
     fn into_response(self) -> Response {

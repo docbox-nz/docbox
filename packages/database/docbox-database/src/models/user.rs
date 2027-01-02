@@ -1,4 +1,4 @@
-use crate::{DbExecutor, DbResult, models::shared::CountResult};
+use crate::{DbExecutor, DbResult, models::shared::CountResult, utils::pagination_value};
 use serde::Serialize;
 use sqlx::{postgres::PgQueryResult, prelude::FromRow};
 use utoipa::ToSchema;
@@ -57,8 +57,8 @@ impl User {
             ORDER BY "id" DESC
             OFFSET $1 LIMIT $2"#,
         )
-        .bind(offset as i64)
-        .bind(limit as i64)
+        .bind(pagination_value(offset)?)
+        .bind(pagination_value(limit)?)
         .fetch_all(db)
         .await
     }

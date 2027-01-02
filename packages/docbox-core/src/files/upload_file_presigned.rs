@@ -62,6 +62,21 @@ pub enum PresignedUploadError {
     UpdateTaskStatus(DbErr),
 }
 
+impl PresignedUploadError {
+    fn safe_reason(&self) -> String {
+        match self {
+            Self::UploadFile(UploadFileError::Processing(error)) | Self::Processing(error) => {
+                error.safe_reason()
+            }
+            Self::LoadFile(_) => "unable to read the uploaded file from storage".to_string(),
+            Self::InvalidMimeType(_) => "the uploaded file has an invalid media type".to_string(),
+            Self::CreateFile(_) => "unable to save the uploaded file".to_string(),
+            Self::UpdateTaskStatus(_) => "unable to update the upload status".to_string(),
+            Self::UploadFile(_) => "failed to complete upload".to_string(),
+        }
+    }
+}
+
 pub struct CreatePresigned {
     /// Name of the file being uploaded
     pub name: String,
@@ -202,7 +217,7 @@ pub async fn safe_complete_presigned(
         Err(error) => {
             tracing::error!(?error, "failed to complete presigned upload");
             let status = PresignedTaskStatus::Failed {
-                error: error.to_string(),
+                error: error.safe_reason(),
             };
 
             if let Err(error) = complete.task.set_status(&db_pool, status).await {

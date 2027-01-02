@@ -11,6 +11,7 @@ use crate::{
             CountResult, DocboxInputPair, FolderPathSegment, WithFullPath, WithFullPathScope,
         },
     },
+    utils::pagination_value,
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -51,7 +52,7 @@ impl PartialEq for Link {
             && self.value.eq(&other.value)
             && self.pinned.eq(&other.pinned)
             && self.folder_id.eq(&other.folder_id)
-            && self.created_by.eq(&self.created_by)
+            && self.created_by.eq(&other.created_by)
             // Reduce precision when checking creation timestamp
             // (Database does not store the full precision)
             && self
@@ -209,8 +210,8 @@ impl Link {
             LIMIT $2
         "#,
         )
-        .bind(offset as i64)
-        .bind(page_size as i64)
+        .bind(pagination_value(offset)?)
+        .bind(pagination_value(page_size)?)
         .fetch_all(db)
         .await
     }

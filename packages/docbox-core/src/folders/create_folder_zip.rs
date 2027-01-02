@@ -5,7 +5,8 @@ use std::{
     time::Duration,
 };
 
-use bytes::Bytes;
+use bytes::{Buf, Bytes};
+use bytes_utils::SegmentedBuf;
 use chrono::{DateTime, Utc};
 use docbox_database::{
     DbErr, DbPool,
@@ -19,6 +20,12 @@ use tokio::task::{JoinError, spawn_blocking};
 use utoipa::ToSchema;
 use uuid::Uuid;
 use zip::{ZipWriter, result::ZipError, write::SimpleFileOptions};
+
+/// The maximum number of files are we are willing to include in the archive
+const MAX_ARCHIVE_FILES: usize = 10_000;
+
+/// The maximum content size in bytes we are willing to include in the archive
+const MAX_ARCHIVE_CONTENT_BYTES: usize = 500 * 1024 * 1024;
 
 use crate::{
     files::create_file_key,
@@ -44,6 +51,9 @@ pub enum CreateFolderZipError {
 
     #[error("failed to start file download")]
     DownloadFile(eyre::Report),
+
+    #[error("folder archive exceeded its size or file-count limit")]
+    LimitExceeded,
 
     #[error("failed to join zip task")]
     JoinTaskError(JoinError),
@@ -98,6 +108,9 @@ pub async fn create_folder_zip(
             }
 
             FolderWalkItem::File(file) => {
+                if files.len() >= MAX_ARCHIVE_FILES {
+                    return Err(CreateFolderZipError::LimitExceeded);
+                }
                 files.push(file);
             }
 
@@ -107,7 +120,9 @@ pub async fn create_folder_zip(
     }
 
     let mut files_with_data = Vec::new();
+    let mut total_content_bytes: usize = 0;
 
+    // TODO: More effective processing of data (perhaps stream to disk then disk to archive to save memory? or memory->archive on disk)
     // Download all of the files
     for file in files {
         // Exclusion filter is applied to all files
@@ -130,15 +145,26 @@ pub async fn create_folder_zip(
             continue;
         }
 
-        let bytes = storage
+        let mut stream = storage
             .get_file(&file.file_key)
-            .await
-            .map_err(CreateFolderZipError::DownloadFile)?
-            .collect_bytes()
             .await
             .map_err(CreateFolderZipError::DownloadFile)?;
 
-        files_with_data.push((file, bytes));
+        let mut output = SegmentedBuf::new();
+
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|error| CreateFolderZipError::DownloadFile(error.into()))?;
+            total_content_bytes = total_content_bytes
+                .checked_add(chunk.len())
+                .filter(|size| *size <= MAX_ARCHIVE_CONTENT_BYTES)
+                .ok_or(CreateFolderZipError::LimitExceeded)?;
+
+            output.push(chunk);
+        }
+
+        let output = output.copy_to_bytes(output.remaining());
+
+        files_with_data.push((file, output));
     }
 
     // Move the zip compression to a blocking task to prevent slowing down the
@@ -181,6 +207,10 @@ pub async fn create_folder_zip(
     })
     .await
     .map_err(CreateFolderZipError::JoinTaskError)??;
+
+    if zip_bytes.len() > MAX_ARCHIVE_CONTENT_BYTES {
+        return Err(CreateFolderZipError::LimitExceeded);
+    }
 
     storage
         .upload_file(

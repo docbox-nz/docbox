@@ -43,7 +43,7 @@ impl PartialEq for Task {
         self.id.eq(&other.id)
             && self.document_box.eq(&other.document_box)
             && self.status.eq(&other.status)
-            && self.output_data.eq(&self.output_data)
+            && self.output_data.eq(&other.output_data)
             // Reduce precision when checking creation timestamp
             // (Database does not store the full precision)
             && self

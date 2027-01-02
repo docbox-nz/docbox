@@ -84,10 +84,20 @@ fn main() -> eyre::Result<()> {
 }
 
 async fn server(aws_config: SdkConfig) -> eyre::Result<()> {
+    const DEFAULT_MAX_FILE_SIZE_BYTES: i32 = 100 * 1000 * 1024;
+
     let max_file_size_bytes = match std::env::var("DOCBOX_MAX_FILE_SIZE_BYTES") {
-        Ok(value) => value.parse::<i32>()?,
+        Ok(value) => {
+            let size = value.parse::<i32>()?;
+            eyre::ensure!(
+                (1..=DEFAULT_MAX_FILE_SIZE_BYTES).contains(&size),
+                "DOCBOX_MAX_FILE_SIZE_BYTES must be between 1 and {DEFAULT_MAX_FILE_SIZE_BYTES}"
+            );
+            size
+        }
         // Default max file size in bytes (100MB)
-        Err(_) => 100 * 1000 * 1024,
+        Err(std::env::VarError::NotPresent) => DEFAULT_MAX_FILE_SIZE_BYTES,
+        Err(error) => return Err(error.into()),
     };
 
     // Create website scraping service

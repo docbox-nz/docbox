@@ -2058,6 +2058,7 @@ dependencies = [
  "aws-config",
  "aws-sdk-sqs",
  "bytes",
+ "bytes-utils",
  "chrono",
  "docbox-database",
  "docbox-database-test-supports",

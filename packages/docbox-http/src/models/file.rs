@@ -285,6 +285,9 @@ impl HttpError for HttpFileError {
                     | ProcessingError::GenerateThumbnail(_)
                     | ProcessingError::Email(_),
                 ) => StatusCode::UNPROCESSABLE_ENTITY,
+                UploadFileError::Processing(ProcessingError::Timeout) => {
+                    StatusCode::GATEWAY_TIMEOUT
+                }
 
                 _ => StatusCode::INTERNAL_SERVER_ERROR,
             },
@@ -318,21 +321,7 @@ impl HttpError for HttpFileError {
                 UploadFileError::BeginTransaction(_) | UploadFileError::CommitTransaction(_) => {
                     "failed to save uploaded file".to_string()
                 }
-                UploadFileError::Processing(error) => match error {
-                    ProcessingError::MalformedFile(_) => "file is invalid or malformed".to_string(),
-                    ProcessingError::ReadPdfInfo(_) => "failed to read PDF information".to_string(),
-                    ProcessingError::ExtractFileText(_) => {
-                        "failed to extract PDF file text".to_string()
-                    }
-                    ProcessingError::DecodeImage(_) => "failed to decode image file".to_string(),
-                    ProcessingError::GenerateThumbnail(_) => {
-                        "failed to generate file thumbnail".to_string()
-                    }
-                    ProcessingError::Email(_) => "failed to process email file".to_string(),
-                    ProcessingError::ConvertFile(_)
-                    | ProcessingError::GeneratePdfThumbnail(_)
-                    | ProcessingError::Threading(_) => "failed to process file".to_string(),
-                },
+                UploadFileError::Processing(error) => error.safe_reason(),
             },
         }
     }

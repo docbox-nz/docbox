@@ -230,7 +230,7 @@ pub async fn upload(
                 Ok(value) => (TaskStatus::Completed, value),
                 Err(error) => (
                     TaskStatus::Failed,
-                    serde_json::json!({ "error": error.to_string() }),
+                    serde_json::json!({ "error": error.safe_reason() }),
                 ),
             }
         }

@@ -18,6 +18,7 @@ use crate::{
             WithFullPathScope,
         },
     },
+    utils::pagination_value,
 };
 
 pub type FileId = Uuid;
@@ -71,7 +72,7 @@ impl PartialEq for File {
             && self.encrypted.eq(&other.encrypted)
             && self.pinned.eq(&other.pinned)
             && self.file_key.eq(&other.file_key)
-            && self.created_by.eq(&self.created_by)
+            && self.created_by.eq(&other.created_by)
             // Reduce precision when checking creation timestamp
             // (Database does not store the full precision)
             && self
@@ -203,8 +204,8 @@ impl File {
             LIMIT $2
         "#,
         )
-        .bind(offset as i64)
-        .bind(page_size as i64)
+        .bind(pagination_value(offset)?)
+        .bind(pagination_value(page_size)?)
         .fetch_all(db)
         .await
     }
@@ -300,8 +301,8 @@ impl File {
         "#,
         )
         .bind(mime)
-        .bind(offset as i64)
-        .bind(page_size as i64)
+        .bind(pagination_value(offset)?)
+        .bind(pagination_value(page_size)?)
         .fetch_all(db)
         .await
     }
@@ -326,8 +327,8 @@ impl File {
         "#,
         )
         .bind(mimes)
-        .bind(offset as i64)
-        .bind(page_size as i64)
+        .bind(pagination_value(offset)?)
+        .bind(pagination_value(page_size)?)
         .fetch_all(db)
         .await
     }

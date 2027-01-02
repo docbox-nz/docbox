@@ -137,6 +137,12 @@ pub fn db_escape_pg_password(password: &str) -> DbResult<String> {
     Ok(escaped)
 }
 
+pub fn pagination_value(value: u64) -> DbResult<i64> {
+    i64::try_from(value).map_err(|_| {
+        DbErr::InvalidArgument("pagination value exceeds the supported range".to_string())
+    })
+}
+
 #[cfg(test)]
 mod test {
     use crate::utils::{db_escape_pg_ident, db_escape_pg_password};

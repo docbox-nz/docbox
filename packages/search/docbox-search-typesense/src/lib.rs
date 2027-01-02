@@ -299,8 +299,7 @@ impl SearchIndex for TypesenseIndex {
             })?;
 
         if let Err(error) = response.error_for_status_ref() {
-            let body = response.text().await;
-            tracing::error!(?error, ?body, "failed to get search results");
+            tracing::error!(?error, "failed to get search results");
             eyre::bail!("failed to get search results")
         }
 
@@ -413,8 +412,6 @@ impl SearchIndex for TypesenseIndex {
             ]
         });
 
-        tracing::debug!(?query_json, "performing search query");
-
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         let response = self
@@ -429,9 +426,7 @@ impl SearchIndex for TypesenseIndex {
             })?;
 
         if let Err(error) = response.error_for_status_ref() {
-            let body = response.text().await;
-            let query = serde_json::to_string(&query_json);
-            tracing::error!(?error, ?body, ?query, "failed to get search results");
+            tracing::error!(?error, "failed to get search results");
 
             eyre::bail!("failed to get search results");
         }
@@ -440,7 +435,6 @@ impl SearchIndex for TypesenseIndex {
             .json()
             .await
             .inspect_err(|error| tracing::error!(?error, "failed to parse search response JSON"))?;
-        tracing::debug!(?response);
 
         let search: SearchResponse<GroupedSearchResponse> = serde_json::from_value(response)
             .inspect_err(|error| tracing::error!(?error, "failed to parse search response JSON"))?;

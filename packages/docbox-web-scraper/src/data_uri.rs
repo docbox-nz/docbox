@@ -3,6 +3,8 @@ use bytes::Bytes;
 use mime::Mime;
 use thiserror::Error;
 
+const MAX_DATA_URI_BYTES: usize = 5 * 1024 * 1024;
+
 /// Error's that can occur when parsing a data URI
 #[derive(Debug, Error)]
 pub enum DataUriError {
@@ -18,6 +20,9 @@ pub enum DataUriError {
     /// any other format will give this error
     #[error("unsupported data uri format")]
     UnsupportedFormat,
+
+    #[error("data uri exceeded the maximum allowed size")]
+    TooLarge,
 }
 
 /// Parses a base64 encoded data URI
@@ -44,6 +49,10 @@ pub fn parse_data_uri(uri: &str) -> Result<(Bytes, Mime), DataUriError> {
     let metadata = parts[0];
     let base64_data = parts[1];
 
+    if base64_data.len() > MAX_DATA_URI_BYTES.saturating_mul(4) / 3 + 4 {
+        return Err(DataUriError::TooLarge);
+    }
+
     // Only base64 is supported
     if !metadata.contains("base64") {
         return Err(DataUriError::UnsupportedFormat);
@@ -54,6 +63,10 @@ pub fn parse_data_uri(uri: &str) -> Result<(Bytes, Mime), DataUriError> {
         .decode(base64_data)
         .map(Bytes::from)
         .map_err(|_| DataUriError::MalformedDataUri)?;
+
+    if data.len() > MAX_DATA_URI_BYTES {
+        return Err(DataUriError::TooLarge);
+    }
 
     Ok((data, mime))
 }

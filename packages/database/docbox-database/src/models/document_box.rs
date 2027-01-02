@@ -1,4 +1,4 @@
-use crate::{DbExecutor, DbResult};
+use crate::{DbExecutor, DbResult, utils::pagination_value};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgQueryResult, prelude::FromRow};
@@ -46,8 +46,8 @@ impl DocumentBox {
             ORDER BY "created_at" DESC
             OFFSET $1 LIMIT $2"#,
         )
-        .bind(offset as i64)
-        .bind(limit as i64)
+        .bind(pagination_value(offset)?)
+        .bind(pagination_value(limit)?)
         .fetch_all(db)
         .await
     }
@@ -76,8 +76,8 @@ impl DocumentBox {
             ORDER BY "created_at" DESC
             OFFSET $1 LIMIT $2"#,
         )
-        .bind(offset as i64)
-        .bind(limit as i64)
+        .bind(pagination_value(offset)?)
+        .bind(pagination_value(limit)?)
         .bind(query)
         .fetch_all(db)
         .await

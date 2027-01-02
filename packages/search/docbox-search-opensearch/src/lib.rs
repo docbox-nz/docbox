@@ -362,13 +362,13 @@ impl SearchIndex for OpenSearchIndex {
         let offset = query.offset;
         let query = create_opensearch_file_query(query, scope, file_id);
 
-        tracing::debug!(%query, "searching with query");
+        tracing::debug!("searching file index");
 
         // Search for field in content
         let response = self
             .client
             .search(SearchParts::Index(&[&self.search_index.0]))
-            .from(offset.unwrap_or(0) as i64)
+            .from(i64::try_from(offset.unwrap_or(0))?)
             .body(query)
             .send()
             .await
@@ -378,8 +378,6 @@ impl SearchIndex for OpenSearchIndex {
             .json()
             .await
             .inspect_err(|error| tracing::error!(?error, "failed to get file search response"))?;
-
-        tracing::debug!(%response, "search response");
 
         let response: SearchResponse = serde_json::from_value(response)
             .inspect_err(|error| tracing::error!(?error, "failed to parse file search response"))?;
@@ -420,7 +418,7 @@ impl SearchIndex for OpenSearchIndex {
         folder_children: Option<Vec<FolderId>>,
     ) -> eyre::Result<SearchResults> {
         let query = create_opensearch_query(query, scope, folder_children);
-        tracing::debug!(%query, "searching with query");
+        tracing::debug!("searching index");
 
         // Search for field in content
         let response = self
@@ -435,8 +433,6 @@ impl SearchIndex for OpenSearchIndex {
             .json()
             .await
             .inspect_err(|error| tracing::error!(?error, "failed to get search response"))?;
-
-        tracing::debug!(%response);
 
         let response: SearchResponse = serde_json::from_value(response)
             .inspect_err(|error| tracing::error!(?error, "failed to parse search response"))?;
@@ -527,13 +523,8 @@ impl SearchIndex for OpenSearchIndex {
             .inspect_err(|error| tracing::error!(?error, "failed to bulk add data"))?;
         let status_code = result.status_code();
 
-        let response = result
-            .text()
-            .await
-            .inspect_err(|error| tracing::error!(?error, "failed to get bulk add response"))?;
-
         if status_code.is_client_error() || status_code.is_server_error() {
-            tracing::error!(?response, "bulk add error response");
+            tracing::error!(status = status_code.as_u16(), "bulk add error response");
             bail!("failed to add data");
         }
 
@@ -581,15 +572,13 @@ impl SearchIndex for OpenSearchIndex {
             .inspect_err(|error| tracing::error!(?error, "failed to update data (request)"))?;
 
         let status_code = result.status_code();
-        let response: serde_json::Value = result
+        let _response: serde_json::Value = result
             .json()
             .await
             .inspect_err(|error| tracing::error!(?error, "failed to update data (response)"))?;
 
-        tracing::debug!(?response, "search index update response");
-
         if status_code.is_client_error() || status_code.is_server_error() {
-            tracing::error!(?response, "update data error response");
+            tracing::error!(status = status_code.as_u16(), "update data error response");
             eyre::bail!("failed to update data");
         }
 

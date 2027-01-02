@@ -66,6 +66,29 @@ pub enum ProcessingError {
     /// Failed to join the image processing thread output
     #[error("error waiting for image processing: {0}")]
     Threading(#[from] JoinError),
+
+    /// File processing exceeded the configured time limit
+    #[error("file processing exceeded the configured time limit")]
+    Timeout,
+}
+
+impl ProcessingError {
+    pub fn safe_reason(&self) -> String {
+        match self {
+            ProcessingError::MalformedFile(_) => "file is invalid or malformed".to_string(),
+            ProcessingError::ReadPdfInfo(_) => "failed to read PDF information".to_string(),
+            ProcessingError::ExtractFileText(_) => "failed to extract PDF file text".to_string(),
+            ProcessingError::DecodeImage(_) => "failed to decode image file".to_string(),
+            ProcessingError::GenerateThumbnail(_) => {
+                "failed to generate file thumbnail".to_string()
+            }
+            ProcessingError::Email(_) => "failed to process email file".to_string(),
+            ProcessingError::ConvertFile(_)
+            | ProcessingError::GeneratePdfThumbnail(_)
+            | ProcessingError::Threading(_) => "failed to process file".to_string(),
+            ProcessingError::Timeout => "file processing took too long".to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, ToSchema)]

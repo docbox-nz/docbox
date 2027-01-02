@@ -26,6 +26,7 @@ use docbox_database::{
         tenant::Tenant,
         tenant_migration::TenantMigration,
     },
+    utils::pagination_value,
 };
 use docbox_search::{
     SearchIndex, SearchIndexFactory,
@@ -167,11 +168,11 @@ impl SearchIndex for DatabaseSearchIndex {
 
         let mime = query.mime.map(|value| value.0.to_string());
 
-        let max_pages = query.max_pages.unwrap_or(3) as i64;
-        let pages_offset = query.pages_offset.unwrap_or_default() as i64;
+        let max_pages = i64::from(query.max_pages.unwrap_or(3));
+        let pages_offset = pagination_value(query.pages_offset.unwrap_or_default())?;
 
-        let limit = query.size.unwrap_or(50) as i64;
-        let offset = query.offset.unwrap_or_default() as i64;
+        let limit = i64::from(query.size.unwrap_or(50));
+        let offset = pagination_value(query.offset.unwrap_or_default())?;
 
         let filters = DocboxSearchFilters {
             document_boxes: scopes.to_vec(),
@@ -223,8 +224,8 @@ impl SearchIndex for DatabaseSearchIndex {
         let db = self.acquire_db().await?;
         let query_text = query.query.unwrap_or_default();
 
-        let limit = query.limit.unwrap_or(50) as i64;
-        let offset = query.offset.unwrap_or_default() as i64;
+        let limit = i64::from(query.limit.unwrap_or(50));
+        let offset = pagination_value(query.offset.unwrap_or_default())?;
 
         let pages = search_file_pages(&db, scope, file_id, &query_text, limit, offset)
             .await
