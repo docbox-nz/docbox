@@ -33,8 +33,6 @@ use thiserror::Error;
 use tracing::Instrument;
 use uuid::Uuid;
 
-/// Error messages from this are user-facing so any data included should ensure
-/// it does not expose any information that it should't
 #[derive(Debug, Error)]
 pub enum UploadFileError {
     /// Failed to create the search index
@@ -42,7 +40,7 @@ pub enum UploadFileError {
     CreateIndex(eyre::Report),
 
     /// Failed to create the file database row
-    #[error("failed to create file entry")]
+    #[error("failed to create file entry: {0}")]
     CreateFile(DbErr),
 
     /// Failed to process the file
@@ -54,7 +52,7 @@ pub enum UploadFileError {
     UploadGeneratedFile(eyre::Report),
 
     /// Failed to create the generated file database row
-    #[error("failed to create generated file")]
+    #[error("failed to create generated file: {0}")]
     CreateGeneratedFile(DbErr),
 
     /// Failed to upload file to storage layer
@@ -62,15 +60,15 @@ pub enum UploadFileError {
     UploadFile(eyre::Report),
 
     /// File uploads failed
-    #[error("failed to upload files")]
+    #[error("failed to upload files: {0:?}")]
     FailedFileUploads(Vec<UploadFileError>),
 
     /// Failed to begin the transaction
-    #[error("failed to perform operation (start)")]
+    #[error("failed to perform operation (start): {0}")]
     BeginTransaction(DbErr),
 
     /// Failed to commit the transaction
-    #[error("failed to perform operation (end)")]
+    #[error("failed to perform operation (end): {0}")]
     CommitTransaction(DbErr),
 }
 

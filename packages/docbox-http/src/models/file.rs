@@ -260,7 +260,7 @@ pub enum HttpFileError {
     #[error("unsupported file type")]
     UnsupportedFileType,
 
-    #[error(transparent)]
+    #[error("file upload failed: {0}")]
     UploadFileError(UploadFileError),
 }
 

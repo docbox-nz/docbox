@@ -19,7 +19,7 @@ pub enum EmailProcessingError {
     MissingSender,
 
     /// JSON serialization failure for metadata storage
-    #[error("failed to serialize email metadata")]
+    #[error("failed to serialize email metadata: {0}")]
     MetadataSerialize(serde_json::Error),
 }
 

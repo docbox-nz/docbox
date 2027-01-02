@@ -36,7 +36,7 @@ pub enum GeneratePdfImagesError {
     ImageError(#[from] ImageError),
 
     /// Failed to join the image processing thread output
-    #[error("error waiting for image processing")]
+    #[error("error waiting for image processing: {0}")]
     Threading(#[from] JoinError),
 }
 

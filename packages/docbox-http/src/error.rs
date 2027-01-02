@@ -16,7 +16,8 @@ pub type HttpResult<T> = Result<Json<T>, DynHttpError>;
 
 pub type HttpStatusResult = Result<StatusCode, DynHttpError>;
 
-/// Wrapper for dynamic error handling using [HttpError] types
+/// Wrapper for dynamic error handling using [HttpError] types. Formatting is
+/// diagnostic; HTTP responses serialize only the explicit safe reason.
 pub struct DynHttpError {
     /// The dynamic error cause
     inner: Box<dyn HttpError>,
@@ -32,7 +33,7 @@ impl Debug for DynHttpError {
 
 impl Display for DynHttpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.inner.reason())
+        Display::fmt(&self.inner, f)
     }
 }
 

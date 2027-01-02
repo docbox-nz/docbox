@@ -36,11 +36,11 @@ pub enum ProcessingError {
     MalformedFile(String),
 
     /// Failed to convert file to pdf
-    #[error("failed to convert file")]
+    #[error("failed to convert file: {0}")]
     ConvertFile(#[from] PdfConvertError),
 
     /// Failed to read info about pdf file
-    #[error("failed to read pdf info")]
+    #[error("failed to read pdf info: {0}")]
     ReadPdfInfo(PdfInfoError),
 
     /// Failed to extract text from pdf file
@@ -64,7 +64,7 @@ pub enum ProcessingError {
     Email(#[from] EmailProcessingError),
 
     /// Failed to join the image processing thread output
-    #[error("error waiting for image processing")]
+    #[error("error waiting for image processing: {0}")]
     Threading(#[from] JoinError),
 }
 

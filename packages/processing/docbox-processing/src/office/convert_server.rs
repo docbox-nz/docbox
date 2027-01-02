@@ -78,7 +78,7 @@ pub struct OfficeConverterServer {
 
 #[derive(Debug, Error)]
 pub enum OfficeConvertServerError {
-    #[error("failed to build http client")]
+    #[error("failed to build http client: {0}")]
     BuildHttpClient(reqwest::Error),
     #[error("no office convert server addresses provided")]
     NoAddresses,

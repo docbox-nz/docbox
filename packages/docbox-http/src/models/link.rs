@@ -74,7 +74,7 @@ pub enum HttpLinkError {
     InvalidLinkUrl,
 
     /// Failed to create the link
-    #[error(transparent)]
+    #[error("link creation failed: {0}")]
     CreateError(CreateLinkError),
 
     // Failed resolving of metadata is treated as a 404 as we were

@@ -80,7 +80,7 @@ pub enum HttpFolderError {
     UnknownFolder,
 
     /// Failed to create the folder
-    #[error(transparent)]
+    #[error("folder creation failed: {0}")]
     CreateError(CreateFolderError),
 
     #[error("unknown target folder")]
