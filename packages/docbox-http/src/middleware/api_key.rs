@@ -61,7 +61,20 @@ where
             }
         };
 
-        if header.to_str().is_ok_and(|value| value.ne(&self.key)) {
+        let header_str = match header.to_str() {
+            Ok(value) => value,
+            Err(_) => {
+                return Box::pin(async move {
+                    Ok((
+                        StatusCode::UNAUTHORIZED,
+                        "Missing or invalid x-docbox-api-key",
+                    )
+                        .into_response())
+                });
+            }
+        };
+
+        if header_str.ne(&self.key) {
             return Box::pin(async move {
                 Ok((
                     StatusCode::UNAUTHORIZED,
