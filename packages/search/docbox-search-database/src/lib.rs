@@ -62,10 +62,8 @@ impl DatabaseSearchIndexFactory {
     // the provided configuration `config`
     pub fn from_config(
         db: Arc<DatabasePoolCache>,
-        config: DatabaseSearchConfig,
+        _config: DatabaseSearchConfig,
     ) -> eyre::Result<Self> {
-        _ = config;
-
         Ok(Self { db })
     }
 }
