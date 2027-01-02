@@ -49,7 +49,7 @@ docbox-processing = { version = "0.9.0", path = "packages/processing/docbox-proc
 docbox-processing-test-supports = { path = "packages/processing/docbox-processing-test-supports" }
 
 # Search access
-docbox-search = { version = "0.13.0", path = "packages/search/docbox-search" }
+docbox-search = { version = "1", path = "packages/search/docbox-search" }
 docbox-search-database = { version = "0.1.0", path = "packages/search/docbox-search-database" }
 docbox-search-opensearch = { version = "0.1.0", path = "packages/search/docbox-search-opensearch" }
 docbox-search-typesense = { version = "0.1.0", path = "packages/search/docbox-search-typesense" }
