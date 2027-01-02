@@ -3,8 +3,6 @@ use bytes::Bytes;
 use mime::Mime;
 use thiserror::Error;
 
-const MAX_DATA_URI_BYTES: usize = 5 * 1024 * 1024;
-
 /// Error's that can occur when parsing a data URI
 #[derive(Debug, Error)]
 pub enum DataUriError {
@@ -26,7 +24,7 @@ pub enum DataUriError {
 }
 
 /// Parses a base64 encoded data URI
-pub fn parse_data_uri(uri: &str) -> Result<(Bytes, Mime), DataUriError> {
+pub fn parse_data_uri(uri: &str, max_size_bytes: usize) -> Result<(Bytes, Mime), DataUriError> {
     // Strip the data prefix
     let data_url = uri
         .strip_prefix("data:")
@@ -49,7 +47,7 @@ pub fn parse_data_uri(uri: &str) -> Result<(Bytes, Mime), DataUriError> {
     let metadata = parts[0];
     let base64_data = parts[1];
 
-    if base64_data.len() > MAX_DATA_URI_BYTES.saturating_mul(4) / 3 + 4 {
+    if base64_data.len() > max_size_bytes.saturating_mul(4) / 3 + 4 {
         return Err(DataUriError::TooLarge);
     }
 
@@ -64,7 +62,7 @@ pub fn parse_data_uri(uri: &str) -> Result<(Bytes, Mime), DataUriError> {
         .map(Bytes::from)
         .map_err(|_| DataUriError::MalformedDataUri)?;
 
-    if data.len() > MAX_DATA_URI_BYTES {
+    if data.len() > max_size_bytes {
         return Err(DataUriError::TooLarge);
     }
 
@@ -73,6 +71,8 @@ pub fn parse_data_uri(uri: &str) -> Result<(Bytes, Mime), DataUriError> {
 
 #[cfg(test)]
 mod test {
+    const MAX_DATA_URI_BYTES: usize = 5 * 1024 * 1024;
+
     use crate::data_uri::DataUriError;
 
     use super::parse_data_uri;
@@ -81,7 +81,7 @@ mod test {
     #[test]
     fn test_valid_data_uri() {
         let input = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUA";
-        let result = parse_data_uri(input);
+        let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
 
         assert!(result.is_ok());
         let (data, mime) = result.unwrap();
@@ -92,42 +92,42 @@ mod test {
     #[test]
     fn test_missing_data_prefix() {
         let input = "image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD";
-        let result = parse_data_uri(input);
+        let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
         assert!(matches!(result, Err(DataUriError::MalformedDataUri)));
     }
 
     #[test]
     fn test_missing_base64_format() {
         let input = "data:image/png;utf8,iVBORw0KGgoAAAANSUhEUgAAAAUA";
-        let result = parse_data_uri(input);
+        let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
         assert!(matches!(result, Err(DataUriError::UnsupportedFormat)));
     }
 
     #[test]
     fn test_malformed_uri_no_semicolon() {
         let input = "data:image/pngbase64,iVBORw0KGgoAAAANSUhEUgAAAAUA";
-        let result = parse_data_uri(input);
+        let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
         assert!(matches!(result, Err(DataUriError::MalformedDataUri)));
     }
 
     #[test]
     fn test_malformed_uri_no_comma() {
         let input = "data:image/png;base64iVBORw0KGgoAAAANSUhEUgAAAAUA";
-        let result = parse_data_uri(input);
+        let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
         assert!(matches!(result, Err(DataUriError::MalformedDataUri)));
     }
 
     #[test]
     fn test_invalid_mime_type() {
         let input = "data:invalidmime;base64,abcd";
-        let result = parse_data_uri(input);
+        let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
         assert!(matches!(result, Err(DataUriError::InvalidMimeType(_))));
     }
 
     #[test]
     fn test_invalid_base64_data() {
         let input = "data:image/png;base64,!!!not_base64!!!";
-        let result = parse_data_uri(input);
+        let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
         assert!(matches!(result, Err(DataUriError::MalformedDataUri)));
     }
 }

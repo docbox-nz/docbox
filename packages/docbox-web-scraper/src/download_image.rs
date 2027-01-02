@@ -16,6 +16,9 @@ use reqwest::{Url, header::CONTENT_TYPE};
 use thiserror::Error;
 use tracing::debug;
 
+/// Safe maximum allowed size of an image
+const MAX_IMAGE_SIZE_BYTES: usize = 15 * 1024 * 1024;
+
 /// Error's that can occur when downloading an image
 #[derive(Debug, Error)]
 pub enum DownloadImageError {
@@ -26,6 +29,10 @@ pub enum DownloadImageError {
     /// Error when downloading the response
     #[error(transparent)]
     ResponseDownload(reqwest::Error),
+
+    /// Image response exceeded the maximum allowed size
+    #[error("image exceeds the maximum size of 15 MiB")]
+    SizeLimitExceeded,
 
     /// Mime type was missing or invalid
     #[error("content-type was missing or not an image mime type")]
@@ -75,10 +82,59 @@ pub enum ImageStream {
     /// Image is fully loaded in memory and being streamed directly
     Memory(Option<Bytes>),
     /// Image is being streamed from a response
-    ///
-    /// TODO: Enforce a stream maximum length and error if the stream is too long
-    /// perhaps also a timeout
-    Response(Pin<Box<dyn futures::Stream<Item = Result<Bytes, DownloadImageError>> + Send>>),
+    Response(LimitedImageStreamed),
+}
+
+/// Image response stream with a size limit
+pub struct LimitedImageStreamed {
+    inner: Pin<Box<dyn Stream<Item = Result<Bytes, DownloadImageError>> + Send>>,
+    bytes_read: usize,
+    terminated: bool,
+}
+
+impl LimitedImageStreamed {
+    fn new(inner: Pin<Box<dyn Stream<Item = Result<Bytes, DownloadImageError>> + Send>>) -> Self {
+        Self {
+            inner,
+            bytes_read: 0,
+            terminated: false,
+        }
+    }
+}
+
+impl Stream for LimitedImageStreamed {
+    type Item = Result<Bytes, DownloadImageError>;
+
+    fn poll_next(
+        self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        if this.terminated {
+            return Poll::Ready(None);
+        }
+
+        match this.inner.as_mut().poll_next(cx) {
+            Poll::Ready(Some(Ok(bytes))) => {
+                if bytes.len() > MAX_IMAGE_SIZE_BYTES - this.bytes_read {
+                    this.terminated = true;
+                    Poll::Ready(Some(Err(DownloadImageError::SizeLimitExceeded)))
+                } else {
+                    this.bytes_read += bytes.len();
+                    Poll::Ready(Some(Ok(bytes)))
+                }
+            }
+            Poll::Ready(Some(Err(error))) => {
+                this.terminated = true;
+                Poll::Ready(Some(Err(error)))
+            }
+            Poll::Ready(None) => {
+                this.terminated = true;
+                Poll::Ready(None)
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
 }
 
 impl Debug for ImageStream {
@@ -99,7 +155,7 @@ impl Stream for ImageStream {
                 let value = bytes.take();
                 Poll::Ready(value.map(Ok))
             }
-            ImageStream::Response(stream) => stream.as_mut().poll_next(cx),
+            ImageStream::Response(stream) => Pin::new(stream).poll_next(cx),
         }
     }
 }
@@ -112,7 +168,7 @@ pub async fn download_image_href<D: UrlValidation>(
 ) -> Result<(ImageStream, Mime), DownloadImageError> {
     match url {
         // Handle data URIs
-        ResolvedUri::Data(data_uri) => parse_data_uri(data_uri)
+        ResolvedUri::Data(data_uri) => parse_data_uri(data_uri, MAX_IMAGE_SIZE_BYTES)
             .map_err(DownloadImageError::DataUri)
             .and_then(|(bytes, mime)| {
                 // Ensure a valid mime type is present
@@ -155,7 +211,60 @@ async fn download_image<D: UrlValidation>(
     let stream = response
         .bytes_stream()
         .map_err(DownloadImageError::ResponseDownload);
-    let stream = ImageStream::Response(Box::pin(stream));
+    let stream = ImageStream::Response(LimitedImageStreamed::new(Box::pin(stream)));
 
     Ok((stream, content_type))
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::Bytes;
+    use futures::{StreamExt, stream};
+
+    use super::{DownloadImageError, LimitedImageStreamed, MAX_IMAGE_SIZE_BYTES};
+
+    #[test]
+    fn response_stream_errors_after_exceeding_limit_and_then_terminates() {
+        futures::executor::block_on(async {
+            let inner = stream::iter([
+                Ok(Bytes::from(vec![0; MAX_IMAGE_SIZE_BYTES])),
+                Ok(Bytes::from_static(b"x")),
+            ]);
+            let mut stream = LimitedImageStreamed::new(Box::pin(inner));
+
+            assert_eq!(
+                stream.next().await.unwrap().unwrap().len(),
+                MAX_IMAGE_SIZE_BYTES
+            );
+            assert!(matches!(
+                stream.next().await,
+                Some(Err(DownloadImageError::SizeLimitExceeded))
+            ));
+            assert!(stream.next().await.is_none());
+        });
+    }
+
+    #[test]
+    fn response_stream_counts_bytes_across_repeated_chunks() {
+        futures::executor::block_on(async {
+            let inner = stream::iter((0..=4).map(|_| {
+                Ok::<Bytes, DownloadImageError>(Bytes::from(vec![0; MAX_IMAGE_SIZE_BYTES / 2]))
+            }));
+            let mut stream = LimitedImageStreamed::new(Box::pin(inner));
+
+            assert_eq!(
+                stream.next().await.unwrap().unwrap().len(),
+                MAX_IMAGE_SIZE_BYTES / 2
+            );
+            assert_eq!(
+                stream.next().await.unwrap().unwrap().len(),
+                MAX_IMAGE_SIZE_BYTES / 2
+            );
+            assert!(matches!(
+                stream.next().await,
+                Some(Err(DownloadImageError::SizeLimitExceeded))
+            ));
+            assert!(stream.next().await.is_none());
+        });
+    }
 }
