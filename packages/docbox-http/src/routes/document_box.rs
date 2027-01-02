@@ -253,7 +253,7 @@ pub async fn delete(
     TenantEvents(events): TenantEvents,
     Path(DocumentBoxScope(scope)): Path<DocumentBoxScope>,
 ) -> HttpStatusResult {
-    delete_document_box(&db, &search, storage.as_ref(), &events, &scope)
+    delete_document_box(&db, search.as_ref(), storage.as_ref(), &events, &scope)
         .await
         .map_err(|error| match error {
             DeleteDocumentBoxError::UnknownScope => HttpDocumentBoxError::UnknownDocumentBox.into(),
@@ -292,7 +292,7 @@ pub async fn search(
     Path(DocumentBoxScope(scope)): Path<DocumentBoxScope>,
     Garde(Json(req)): Garde<Json<SearchRequest>>,
 ) -> HttpResult<SearchResultResponse> {
-    let resolved = search_document_box(&db, &search, scope, req)
+    let resolved = search_document_box(&db, search.as_ref(), scope, req)
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to search document box");

@@ -14,7 +14,7 @@ use docbox_core::{
         models::tenant::{Tenant, TenantId},
         utils::DatabaseErrorExt,
     },
-    search::{SearchError, SearchIndexFactory, TenantSearchIndex},
+    search::{SearchIndex, SearchIndexFactory},
     secrets::SecretsManager,
     storage::{CreateBucketOutcome, StorageBackend, StorageBackendFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
@@ -81,11 +81,11 @@ pub enum CreateTenantError {
 
     /// Failed to create the search index
     #[error("failed to create tenant search index: {0}")]
-    CreateSearchIndex(SearchError),
+    CreateSearchIndex(eyre::Report),
 
     /// Failed to migrate the search index
     #[error("failed to migrate tenant search index: {0}")]
-    MigrateSearchIndex(SearchError),
+    MigrateSearchIndex(eyre::Report),
 
     /// Failed to migrate the storage
     #[error("failed to migrate tenant storage: {0}")]
@@ -138,7 +138,7 @@ pub struct CreateTenantConfig {
 /// Data required to rollback the failed creation of a tenant
 #[derive(Default)]
 struct CreateTenantRollbackData {
-    search_index: Option<TenantSearchIndex>,
+    search_index: Option<Box<dyn SearchIndex>>,
     storage: Option<Arc<dyn StorageBackend>>,
     secret: Option<(Box<dyn SecretsManager>, String)>,
     database: Option<String>,
@@ -217,7 +217,7 @@ impl CreateTenantRollbackData {
 #[tracing::instrument(skip_all, fields(?config))]
 pub async fn create_tenant(
     db_provider: &impl DatabaseProvider,
-    search_factory: &SearchIndexFactory,
+    search_factory: &dyn SearchIndexFactory,
     storage_factory: &dyn StorageBackendFactory,
     secrets: &dyn SecretsManager,
     config: CreateTenantConfig,
@@ -246,7 +246,7 @@ pub async fn create_tenant(
 #[tracing::instrument(skip_all, fields(?config))]
 async fn create_tenant_inner(
     db_provider: &impl DatabaseProvider,
-    search_factory: &SearchIndexFactory,
+    search_factory: &dyn SearchIndexFactory,
     storage_factory: &dyn StorageBackendFactory,
     secrets: &dyn SecretsManager,
     config: CreateTenantConfig,
@@ -395,15 +395,16 @@ async fn create_tenant_inner(
     let search = create_tenant_search(&tenant, search_factory, rollback).await?;
 
     // Apply migrations to search
-    search
-        .apply_migrations(
-            &tenant,
-            &mut root_transaction,
-            &mut tenant_transaction,
-            None,
-        )
-        .await
-        .map_err(CreateTenantError::MigrateSearchIndex)?;
+
+    docbox_core::search::apply_migrations(
+        search.as_ref(),
+        &tenant,
+        &mut root_transaction,
+        &mut tenant_transaction,
+        None,
+    )
+    .await
+    .map_err(CreateTenantError::MigrateSearchIndex)?;
 
     // Commit database changes
     tenant_transaction
@@ -607,9 +608,9 @@ async fn create_tenant_storage(
 #[tracing::instrument(skip(search, rollback))]
 async fn create_tenant_search(
     tenant: &Tenant,
-    search: &SearchIndexFactory,
+    search: &dyn SearchIndexFactory,
     rollback: &mut CreateTenantRollbackData,
-) -> Result<TenantSearchIndex, CreateTenantError> {
+) -> Result<Box<dyn SearchIndex>, CreateTenantError> {
     // Setup the tenant search index
     let search = search.create_search_index(tenant);
     search
@@ -619,7 +620,7 @@ async fn create_tenant_search(
         .inspect_err(|error| tracing::error!(?error, "failed to create search index"))?;
 
     // Index has been created, provide it as rollback state
-    rollback.search_index = Some(search.clone());
+    rollback.search_index = Some(search.boxed_clone());
 
     Ok(search)
 }

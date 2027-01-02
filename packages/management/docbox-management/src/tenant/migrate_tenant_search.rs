@@ -4,7 +4,7 @@ use crate::{
 };
 use docbox_core::{
     database::{DbErr, ROOT_DATABASE_NAME, models::tenant::Tenant},
-    search::{SearchError, SearchIndexFactory},
+    search::SearchIndexFactory,
 };
 use thiserror::Error;
 
@@ -20,7 +20,7 @@ pub enum MigrateTenantSearchError {
     GetPendingTenantMigrationsError(#[from] GetPendingTenantMigrationsError),
 
     #[error("failed to apply migration: {0}")]
-    ApplyMigration(SearchError),
+    ApplyMigration(eyre::Report),
 
     #[error("error connecting to tenant database: {0}")]
     ConnectTenantDatabase(DbErr),
@@ -35,7 +35,7 @@ pub enum MigrateTenantSearchError {
 #[tracing::instrument(skip(db_provider, search_factory))]
 pub async fn migrate_tenant_search(
     db_provider: &impl DatabaseProvider,
-    search_factory: &SearchIndexFactory,
+    search_factory: &dyn SearchIndexFactory,
     tenant: &Tenant,
     target_migration_name: Option<&str>,
 ) -> Result<(), MigrateTenantSearchError> {
@@ -67,10 +67,15 @@ pub async fn migrate_tenant_search(
         .await
         .map_err(MigrateTenantSearchError::StartTransaction)?;
 
-    search
-        .apply_migrations(tenant, &mut root_t, &mut tenant_t, target_migration_name)
-        .await
-        .map_err(MigrateTenantSearchError::ApplyMigration)?;
+    docbox_core::search::apply_migrations(
+        search.as_ref(),
+        tenant,
+        &mut root_t,
+        &mut tenant_t,
+        target_migration_name,
+    )
+    .await
+    .map_err(MigrateTenantSearchError::ApplyMigration)?;
 
     // Commit database transactions
     tenant_t

@@ -10,7 +10,7 @@ use docbox_database::{
 };
 use docbox_processing::{office::is_pdf_compatible, pdf::split_pdf_text_pages};
 use docbox_search::{
-    SearchError, TenantSearchIndex,
+    SearchIndex,
     models::{DocumentPage, SearchIndexData, SearchIndexType},
 };
 use docbox_storage::StorageBackend;
@@ -23,7 +23,7 @@ pub enum RebuildTenantIndexError {
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error(transparent)]
-    Search(#[from] SearchError),
+    Search(eyre::Report),
     #[error(transparent)]
     WriteIndexData(std::io::Error),
     #[error(transparent)]
@@ -34,7 +34,7 @@ pub enum RebuildTenantIndexError {
 /// data stored in the database and the content stored in S3
 pub async fn rebuild_tenant_index(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     storage: &dyn StorageBackend,
 ) -> Result<(), RebuildTenantIndexError> {
     tracing::info!("started re-indexing tenant");
@@ -50,16 +50,18 @@ pub async fn rebuild_tenant_index(
             .map_err(RebuildTenantIndexError::WriteIndexData)?;
     }
 
-    apply_rebuilt_tenant_index(search, index_data).await?;
+    apply_rebuilt_tenant_index(search, index_data)
+        .await
+        .map_err(RebuildTenantIndexError::Search)?;
 
     Ok(())
 }
 
 /// Apply the rebuilt tenant index
 pub async fn apply_rebuilt_tenant_index(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     data: Vec<SearchIndexData>,
-) -> Result<(), SearchError> {
+) -> eyre::Result<()> {
     // Ensure the index exists
     _ = search.create_index().await;
 

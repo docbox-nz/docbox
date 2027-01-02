@@ -1,9 +1,8 @@
 use docbox_database::models::{document_box::DocumentBoxScopeRaw, folder::FolderId, user::UserId};
+use docbox_search::models::SearchIndexType;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use uuid::Uuid;
-
-use crate::models::SearchIndexType;
 
 /// Document entry within the typesense index
 #[derive(Serialize, Deserialize)]

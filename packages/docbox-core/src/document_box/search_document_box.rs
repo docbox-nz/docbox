@@ -9,7 +9,7 @@ use docbox_database::{
     },
 };
 use docbox_search::{
-    SearchError, TenantSearchIndex,
+    SearchIndex,
     models::{
         AdminSearchRequest, FlattenedItemResult, SearchIndexType, SearchRequest, SearchResultData,
     },
@@ -26,7 +26,7 @@ pub enum SearchDocumentBoxError {
     MissingRoot,
 
     #[error(transparent)]
-    QueryIndex(SearchError),
+    QueryIndex(eyre::Report),
 }
 
 pub struct ResolvedSearchResult {
@@ -47,7 +47,7 @@ pub struct DocumentBoxSearchResults {
 
 pub async fn search_document_box(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     scope: DocumentBoxScopeRaw,
     request: SearchRequest,
 ) -> Result<DocumentBoxSearchResults, SearchDocumentBoxError> {
@@ -94,7 +94,7 @@ pub async fn search_document_box(
 
 pub async fn search_document_boxes_admin(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     request: AdminSearchRequest,
 ) -> Result<DocumentBoxSearchResults, SearchDocumentBoxError> {
     // Query search engine

@@ -35,7 +35,7 @@ async fn test_update_link_name_success() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: root,
@@ -50,7 +50,7 @@ async fn test_update_link_name_success() {
     // Update the link
     update_link(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         link.clone(),
         None,
@@ -146,7 +146,7 @@ async fn test_update_link_value_success() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: root,
@@ -161,7 +161,7 @@ async fn test_update_link_value_success() {
     // Update the link
     update_link(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         link.clone(),
         None,
@@ -254,7 +254,7 @@ async fn test_update_link_pinned_success() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: root,
@@ -269,7 +269,7 @@ async fn test_update_link_pinned_success() {
     // Update the link
     update_link(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         link.clone(),
         None,
@@ -293,7 +293,7 @@ async fn test_update_link_pinned_success() {
     // Update the link
     update_link(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         link.clone(),
         None,
@@ -337,7 +337,7 @@ async fn test_update_link_folder_success() {
 
     let test_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -350,7 +350,7 @@ async fn test_update_link_folder_success() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: test_folder.clone(),
@@ -366,7 +366,7 @@ async fn test_update_link_folder_success() {
 
     let new_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -380,7 +380,7 @@ async fn test_update_link_folder_success() {
     // Update the link
     update_link(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         link.clone(),
         None,
@@ -469,7 +469,7 @@ async fn test_update_link_folder_unknown() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: root.clone(),
@@ -486,7 +486,7 @@ async fn test_update_link_folder_unknown() {
     // Update the link
     let err = update_link(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         link.clone(),
         None,

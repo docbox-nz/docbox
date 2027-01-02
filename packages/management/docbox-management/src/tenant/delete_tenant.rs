@@ -11,7 +11,7 @@ use docbox_core::{
     },
     document_box::delete_document_box::{DeleteDocumentBoxError, delete_document_box},
     events::{EventPublisherFactory, TenantEventPublisher},
-    search::{SearchError, SearchIndexFactory, TenantSearchIndex},
+    search::{SearchIndex, SearchIndexFactory},
     secrets::{SecretsManager, parsed_secret},
     storage::{StorageBackend, StorageBackendFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
@@ -42,7 +42,7 @@ pub enum DeleteTenantError {
     DeleteBucket(eyre::Report),
 
     #[error("failed to delete search index: {0}")]
-    DeleteSearch(SearchError),
+    DeleteSearch(eyre::Report),
 
     #[error("failed to delete database: {0}")]
     DeleteDatabase(DbErr),
@@ -97,7 +97,7 @@ pub struct DeleteTenantOptions {
 #[tracing::instrument(skip_all, fields(env, tenant_id))]
 pub async fn delete_tenant(
     db_provider: &impl DatabaseProvider,
-    search_factory: &SearchIndexFactory,
+    search_factory: &dyn SearchIndexFactory,
     storage_factory: &dyn StorageBackendFactory,
     events: &EventPublisherFactory,
     secrets: &dyn SecretsManager,
@@ -121,7 +121,14 @@ pub async fn delete_tenant(
     let options = config.options;
 
     if options.delete_contents {
-        delete_tenant_contents(db_provider, &search, storage.as_ref(), &events, &tenant).await?;
+        delete_tenant_contents(
+            db_provider,
+            search.as_ref(),
+            storage.as_ref(),
+            &events,
+            &tenant,
+        )
+        .await?;
     }
 
     if options.delete_storage {
@@ -147,9 +154,10 @@ pub async fn delete_tenant(
     }
 
     // Database search index must be explicitly closed before performing database operations
-    if let TenantSearchIndex::Database(database) = search {
-        database.close().await;
-    }
+    search
+        .close()
+        .await
+        .map_err(DeleteTenantError::DeleteSearch)?;
 
     if options.delete_database {
         if !options.delete_contents {
@@ -204,7 +212,7 @@ pub async fn delete_tenant(
 
 async fn delete_tenant_contents(
     db_provider: &impl DatabaseProvider,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     storage: &dyn StorageBackend,
     events: &TenantEventPublisher,
     tenant: &Tenant,

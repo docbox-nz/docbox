@@ -39,7 +39,7 @@ async fn test_file_create_success() {
 
     upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,

@@ -10,7 +10,7 @@ use docbox_database::{
         user::UserId,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex, models::UpdateSearchIndexData};
+use docbox_search::{SearchIndex, models::UpdateSearchIndexData};
 use std::ops::DerefMut;
 use thiserror::Error;
 
@@ -38,7 +38,7 @@ pub enum UpdateFolderError {
 
     /// Failed to update the search index
     #[error(transparent)]
-    SearchIndex(SearchError),
+    SearchIndex(eyre::Report),
 }
 
 pub struct UpdateFolder {
@@ -54,7 +54,7 @@ pub struct UpdateFolder {
 
 pub async fn update_folder(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     scope: &DocumentBoxScopeRaw,
     folder: Folder,
     user_id: Option<String>,

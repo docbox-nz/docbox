@@ -21,7 +21,7 @@ use tracing::Instrument;
 #[derive(Clone)]
 pub struct NotificationQueueData {
     pub db_cache: Arc<DatabasePoolCache>,
-    pub search: SearchIndexFactory,
+    pub search: Arc<dyn SearchIndexFactory>,
     pub storage: Arc<dyn StorageBackendFactory>,
     pub events: EventPublisherFactory,
     pub processing: ProcessingLayer,

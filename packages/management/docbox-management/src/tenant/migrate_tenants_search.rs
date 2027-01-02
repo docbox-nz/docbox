@@ -40,7 +40,7 @@ pub struct MigrateTenantsSearchConfig {
 #[tracing::instrument(skip(db_provider, search_factory))]
 pub async fn migrate_tenants_search(
     db_provider: &impl DatabaseProvider,
-    search_factory: &SearchIndexFactory,
+    search_factory: &dyn SearchIndexFactory,
     config: MigrateTenantsSearchConfig,
 ) -> Result<MigrateTenantsOutcome, MigrateTenantsSearchError> {
     let tenants = get_tenants(db_provider)

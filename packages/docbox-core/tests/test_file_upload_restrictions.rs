@@ -45,7 +45,7 @@ async fn test_email_unpack_limiting_defaults() {
 
     let output = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -110,7 +110,7 @@ async fn test_email_unpack_limiting_increased_limit_2() {
 
     let output = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -176,7 +176,7 @@ async fn test_email_unpack_limiting_increased_limit_3() {
 
     let output = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -245,7 +245,7 @@ async fn test_email_unpack_limiting_zero() {
 
     let output = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -307,7 +307,7 @@ async fn test_email_unpack_limiting_zero_request() {
 
     let output = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,

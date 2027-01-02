@@ -22,7 +22,7 @@ pub struct TestRunnerTenant {
 
     pub secrets: Box<dyn SecretsManager>,
     pub storage: Box<dyn StorageBackendFactory>,
-    pub search: SearchIndexFactory,
+    pub search: Box<dyn SearchIndexFactory>,
     pub database: Arc<DatabasePoolCache>,
     pub db_provider: TestDatabaseProvider,
 
@@ -33,7 +33,7 @@ impl TestRunnerTenant {
     fn new(
         secrets: Box<dyn SecretsManager>,
         storage: Box<dyn StorageBackendFactory>,
-        search: SearchIndexFactory,
+        search: Box<dyn SearchIndexFactory>,
         database: Arc<DatabasePoolCache>,
         db_provider: TestDatabaseProvider,
 
@@ -57,7 +57,7 @@ impl TestRunnerTenant {
     async fn create(
         secrets: Box<dyn SecretsManager>,
         storage: Box<dyn StorageBackendFactory>,
-        search: SearchIndexFactory,
+        search: Box<dyn SearchIndexFactory>,
         db_container: Arc<DatabaseContainer>,
         config: CreateTenantConfig,
     ) -> Self {
@@ -69,7 +69,7 @@ impl TestRunnerTenant {
 
         let tenant = create_tenant(
             &db_provider,
-            &search,
+            search.as_ref(),
             storage.as_ref(),
             secrets.as_ref(),
             config,

@@ -205,7 +205,7 @@ pub async fn search_tenant(
         }));
     }
 
-    let resolved = search_document_boxes_admin(&db, &search, req)
+    let resolved = search_document_boxes_admin(&db, search.as_ref(), req)
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to perform admin search");
@@ -264,7 +264,7 @@ pub async fn reprocess_octet_stream_files_tenant(
 ) -> HttpStatusResult {
     docbox_core::files::reprocess_octet_stream_files::reprocess_octet_stream_files(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
     )
@@ -300,12 +300,16 @@ pub async fn rebuild_search_index_tenant(
     TenantSearch(search): TenantSearch,
     TenantStorage(storage): TenantStorage,
 ) -> HttpStatusResult {
-    docbox_core::tenant::rebuild_tenant_index::rebuild_tenant_index(&db, &search, storage.as_ref())
-        .await
-        .map_err(|error| {
-            tracing::error!(?error, "failed to rebuilt tenant search index");
-            HttpCommonError::ServerError
-        })?;
+    docbox_core::tenant::rebuild_tenant_index::rebuild_tenant_index(
+        &db,
+        search.as_ref(),
+        storage.as_ref(),
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(?error, "failed to rebuilt tenant search index");
+        HttpCommonError::ServerError
+    })?;
 
     Ok(StatusCode::NO_CONTENT)
 }

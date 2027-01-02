@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use docbox_database_test_supports::test_database_container;
 use docbox_management::{
-    core::search::{DatabaseSearchConfig, DatabaseSearchIndexFactory, SearchIndexFactory},
-    tenant::create_tenant::CreateTenantConfig,
+    core::search::SearchIndexFactory, tenant::create_tenant::CreateTenantConfig,
 };
+use docbox_search_database::{DatabaseSearchConfig, DatabaseSearchIndexFactory};
 use docbox_secrets_test_supports::aws::{test_aws_secrets_manager_client, test_loker_container};
 use docbox_storage_test_supports::rustfs::{test_rustfs_container, test_storage_factory};
 
@@ -27,7 +27,7 @@ pub async fn create_docbox_postgres_search_tenant(config: CreateTenantConfig) ->
 
     let search =
         DatabaseSearchIndexFactory::from_config(db_pool, DatabaseSearchConfig::default()).unwrap();
-    let search = SearchIndexFactory::Database(search);
+    let search: Box<dyn SearchIndexFactory> = Box::new(search);
 
     let mut test_tenant =
         TestRunnerTenant::create(secrets, storage, search, db_container.clone(), config).await;

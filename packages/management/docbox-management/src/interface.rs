@@ -144,7 +144,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
     ) -> Result<CreateTenantOutput, ManagementError> {
         let tenant = crate::tenant::create_tenant::create_tenant(
             &self.server.db_provider,
-            &self.server.search,
+            self.server.search.as_ref(),
             self.server.storage.as_ref(),
             self.server.secrets.as_ref(),
             CreateTenantConfig {
@@ -207,7 +207,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
 
         crate::tenant::delete_tenant::delete_tenant(
             &self.server.db_provider,
-            &self.server.search,
+            self.server.search.as_ref(),
             self.server.storage.as_ref(),
             &self.server.events,
             self.server.secrets.as_ref(),
@@ -481,7 +481,7 @@ impl ManagedServerInterface {
             TenantMigrationService::Search => {
                 let outcome = crate::tenant::migrate_tenants_search::migrate_tenants_search(
                     &self.server.db_provider,
-                    &self.server.search,
+                    self.server.search.as_ref(),
                     MigrateTenantsSearchConfig {
                         env: target.env.clone(),
                         tenant_id: target.tenant_id,
@@ -550,7 +550,7 @@ impl ManagedServerInterface {
             TenantMigrationService::Storage => {
                 let pending_migrations = crate::tenant::get_pending_tenant_search_migrations::get_pending_tenant_search_migrations(
                     &self.server.db_provider,
-                    &self.server.search,
+                    self.server.search.as_ref(),
                     tenant,
                 )
                 .await    .map_err(DynServiceError::from)?;

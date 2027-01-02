@@ -38,7 +38,7 @@ async fn test_delete_link_success() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: root,
@@ -61,9 +61,15 @@ async fn test_delete_link_success() {
     let link_id = link.id;
 
     // Delete the link
-    delete_link(&db, &search, &events, link, document_box.scope.to_string())
-        .await
-        .unwrap();
+    delete_link(
+        &db,
+        search.as_ref(),
+        &events,
+        link,
+        document_box.scope.to_string(),
+    )
+    .await
+    .unwrap();
 
     // Expect deletion event
     let event = events_rx.recv().await.unwrap();
@@ -154,7 +160,7 @@ async fn test_delete_unknown_link() {
     // Delete the link
     delete_link(
         &db,
-        &search,
+        search.as_ref(),
         &events,
         fake_link,
         document_box.scope.to_string(),

@@ -2,7 +2,7 @@ use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
 use docbox_database_test_supports::{
     create_test_tenant_full, database_pool::test_database_prepare, test_tenant,
 };
-use docbox_search::TenantSearchIndex;
+use docbox_search::SearchIndex;
 use docbox_search_test_supports::{
     database::test_database_search,
     opensearch::{test_opensearch_node_container, test_opensearch_search_factory},
@@ -11,7 +11,7 @@ use docbox_search_test_supports::{
 };
 
 async fn test_assert_index_exists(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     tenant: &Tenant,
     pool: &DatabasePoolCache,
 ) {
@@ -40,7 +40,7 @@ async fn test_typesense_index_exists() {
     let search = test_typesense_search_factory(&search_container).await;
     let search = search.create_search_index(&tenant);
 
-    test_assert_index_exists(&search, &tenant, &pool).await;
+    test_assert_index_exists(search.as_ref(), &tenant, &pool).await;
 }
 
 /// Tests that a opensearch search index can be created
@@ -56,7 +56,7 @@ async fn test_opensearch_index_exists() {
     let search = test_opensearch_search_factory(&search_container).await;
     let search = search.create_search_index(&tenant);
 
-    test_assert_index_exists(&search, &tenant, &pool).await;
+    test_assert_index_exists(search.as_ref(), &tenant, &pool).await;
 }
 
 /// Tests that a database search index can be created
@@ -72,5 +72,5 @@ async fn test_database_index_exists() {
     let search = test_database_search(pool.clone());
     let search = search.create_search_index(&tenant);
 
-    test_assert_index_exists(&search, &tenant, &pool).await;
+    test_assert_index_exists(search.as_ref(), &tenant, &pool).await;
 }

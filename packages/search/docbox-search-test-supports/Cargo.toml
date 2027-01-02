@@ -12,8 +12,13 @@ readme.workspace = true
 [dependencies]
 docbox-database.workspace = true
 docbox-search.workspace = true
+docbox-search-database.workspace = true
+docbox-search-opensearch.workspace = true
+docbox-search-typesense.workspace = true
+
 docbox-secrets.workspace = true
 docbox-secrets-memory.workspace = true
+
 docbox-database-test-supports.workspace = true
 testcontainers.workspace = true
 aws-config.workspace = true

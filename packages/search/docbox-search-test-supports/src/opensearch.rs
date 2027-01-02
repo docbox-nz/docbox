@@ -5,9 +5,9 @@ use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
 use docbox_database_test_supports::{
     DatabaseContainer, create_test_tenant_full, database_pool::test_database_prepare, test_tenant,
 };
-use docbox_search::{
-    OpenSearchAuthentication, OpenSearchConfig, OpenSearchIndexFactory, SearchIndexFactory,
-    TenantSearchIndex,
+use docbox_search::{SearchIndex, SearchIndexFactory};
+use docbox_search_opensearch::{
+    OpenSearchAuthentication, OpenSearchConfig, OpenSearchIndexFactory,
 };
 use testcontainers::{
     ContainerAsync, GenericImage, ImageExt,
@@ -49,7 +49,7 @@ pub fn test_sdk_config() -> SdkConfig {
 /// Create a new search factory based on the provided Typesense container
 pub async fn test_opensearch_search_factory(
     container: &OpenSearchNodeContainer,
-) -> SearchIndexFactory {
+) -> Box<dyn SearchIndexFactory> {
     let host = container.0.get_host().await.unwrap();
     let host_port = container.0.get_host_port_ipv4(9200).await.unwrap();
     let url = format!("http://{host}:{host_port}");
@@ -62,14 +62,12 @@ pub async fn test_opensearch_search_factory(
     };
 
     let sdk_config = test_sdk_config();
-    OpenSearchIndexFactory::from_config(&sdk_config, config)
-        .map(SearchIndexFactory::OpenSearch)
-        .unwrap()
+    Box::new(OpenSearchIndexFactory::from_config(&sdk_config, config).unwrap())
 }
 
 pub async fn test_tenant_opensearch_search(
     tenant: &Tenant,
-) -> (TenantSearchIndex, OpenSearchNodeContainer) {
+) -> (Box<dyn SearchIndex>, OpenSearchNodeContainer) {
     let search_container = test_opensearch_node_container().await;
     let search = test_opensearch_search_factory(&search_container).await;
     let search = search.create_search_index(tenant);
@@ -79,7 +77,7 @@ pub async fn test_tenant_opensearch_search(
 }
 
 pub async fn opensearch_search_test_harness() -> (
-    TenantSearchIndex,
+    Box<dyn SearchIndex>,
     Tenant,
     Arc<DatabasePoolCache>,
     DatabaseContainer,

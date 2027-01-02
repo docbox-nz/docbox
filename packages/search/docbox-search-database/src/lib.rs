@@ -10,13 +10,7 @@
 //! running to manage a copy of your data, you can instead store it along side the metadata
 //! inside your postgres database.
 
-use crate::{
-    SearchError, SearchIndex,
-    models::{
-        FileSearchRequest, FileSearchResults, FlattenedItemResult, PageResult, SearchIndexData,
-        SearchIndexType, SearchRequest, SearchResults, SearchScore,
-    },
-};
+use async_trait::async_trait;
 use docbox_database::{
     DatabasePoolCache, DbPool,
     models::{
@@ -33,12 +27,17 @@ use docbox_database::{
         tenant_migration::TenantMigration,
     },
 };
+use docbox_search::{
+    SearchIndex, SearchIndexFactory,
+    models::{
+        FileSearchRequest, FileSearchResults, FlattenedItemResult, PageResult, SearchIndexData,
+        SearchIndexType, SearchRequest, SearchResults, SearchScore, UpdateSearchIndexData,
+    },
+};
+use eyre::Context;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, vec};
 
-pub use error::{DatabaseSearchError, DatabaseSearchIndexFactoryError};
-
-pub mod error;
 mod migrations;
 
 /// Configuration for a database backend search index
@@ -47,7 +46,7 @@ pub struct DatabaseSearchConfig {}
 
 impl DatabaseSearchConfig {
     /// Load the configuration from environment variables
-    pub fn from_env() -> Result<Self, DatabaseSearchIndexFactoryError> {
+    pub fn from_env() -> eyre::Result<Self> {
         Ok(Self {})
     }
 }
@@ -64,18 +63,23 @@ impl DatabaseSearchIndexFactory {
     pub fn from_config(
         db: Arc<DatabasePoolCache>,
         config: DatabaseSearchConfig,
-    ) -> Result<Self, DatabaseSearchIndexFactoryError> {
+    ) -> eyre::Result<Self> {
         _ = config;
 
         Ok(Self { db })
     }
+}
 
-    /// Create a search index for the provided `tenant`
-    pub fn create_search_index(&self, tenant: &Tenant) -> DatabaseSearchIndex {
-        DatabaseSearchIndex {
+impl SearchIndexFactory for DatabaseSearchIndexFactory {
+    fn create_search_index(&self, tenant: &Tenant) -> Box<dyn SearchIndex> {
+        Box::new(DatabaseSearchIndex {
             db: self.db.clone(),
             tenant: Arc::new(tenant.clone()),
-        }
+        })
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SearchIndexFactory> {
+        Box::new(self.clone())
     }
 }
 
@@ -90,7 +94,7 @@ pub struct DatabaseSearchIndex {
 
 impl DatabaseSearchIndex {
     /// Acquire a database connection
-    async fn acquire_db(&self) -> Result<DbPool, SearchError> {
+    async fn acquire_db(&self) -> eyre::Result<DbPool> {
         let db = self
             .db
             .get_tenant_pool(&self.tenant)
@@ -98,29 +102,26 @@ impl DatabaseSearchIndex {
             .inspect_err(|error| {
                 tracing::error!(?error, "failed to acquire database for searching")
             })
-            .map_err(DatabaseSearchError::AcquireDatabase)?;
+            .wrap_err("failed to acquire database")?;
         Ok(db)
     }
 
     /// Acquire a database connection to the root database
-    async fn acquire_root_db(&self) -> Result<DbPool, SearchError> {
+    async fn acquire_root_db(&self) -> eyre::Result<DbPool> {
         let db = self
             .db
             .get_root_pool()
             .await
             .inspect_err(|error| tracing::error!(?error, "failed to acquire root database"))
-            .map_err(DatabaseSearchError::AcquireDatabase)?;
+            .wrap_err("failed to acquire database")?;
         Ok(db)
-    }
-
-    /// Close the associated tenant database pool
-    pub async fn close(&self) {
-        self.db.close_tenant_pool(&self.tenant).await;
     }
 }
 
+#[async_trait]
 impl SearchIndex for DatabaseSearchIndex {
-    async fn create_index(&self) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn create_index(&self) -> eyre::Result<()> {
         // No-op, creation is handled in the migration running phase
         Ok(())
     }
@@ -132,13 +133,14 @@ impl SearchIndex for DatabaseSearchIndex {
     /// In order to provide reliable insight to the management layer this check instead
     /// reports whether the first search migration has been applied since migrations are
     /// run immediately after [`DatabaseSearchIndex::create_index`]
-    async fn index_exists(&self) -> Result<bool, SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn index_exists(&self) -> eyre::Result<bool> {
         let root_db = self.acquire_root_db().await?;
         let applied_migrations =
             TenantMigration::find_by_tenant(&root_db, self.tenant.id, &self.tenant.env)
                 .await
                 .inspect_err(|error| tracing::error!(?error, "failed to acquire root database"))
-                .map_err(DatabaseSearchError::QueryMigrations)?;
+                .wrap_err("failed to query migrations")?;
 
         let first_search_migration_name = "m1_create_additional_indexes";
         let first_search_migration = applied_migrations
@@ -148,7 +150,8 @@ impl SearchIndex for DatabaseSearchIndex {
         Ok(first_search_migration.is_some())
     }
 
-    async fn delete_index(&self) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_index(&self) -> eyre::Result<()> {
         // No-op
         Ok(())
     }
@@ -159,7 +162,7 @@ impl SearchIndex for DatabaseSearchIndex {
         scopes: &[DocumentBoxScopeRaw],
         query: SearchRequest,
         folder_children: Option<Vec<FolderId>>,
-    ) -> Result<crate::models::SearchResults, SearchError> {
+    ) -> eyre::Result<SearchResults> {
         let db = self.acquire_db().await?;
 
         let query_text = query.query.unwrap_or_default();
@@ -197,15 +200,14 @@ impl SearchIndex for DatabaseSearchIndex {
             },
         )
         .await
-        .inspect_err(|error| tracing::error!(?error, "failed to search index"))
-        .map_err(DatabaseSearchError::SearchIndex)?;
+        .inspect_err(|error| tracing::error!(?error, "failed to search index"))?;
 
         let total_hits = results
             .first()
             .map(|result| result.total_count)
             .unwrap_or_default() as u64;
 
-        let results = results.into_iter().map(FlattenedItemResult::from).collect();
+        let results = results.into_iter().map(map_search_result).collect();
 
         Ok(SearchResults {
             total_hits,
@@ -219,7 +221,7 @@ impl SearchIndex for DatabaseSearchIndex {
         scope: &DocumentBoxScopeRaw,
         file_id: FileId,
         query: FileSearchRequest,
-    ) -> Result<crate::models::FileSearchResults, SearchError> {
+    ) -> eyre::Result<FileSearchResults> {
         let db = self.acquire_db().await?;
         let query_text = query.query.unwrap_or_default();
 
@@ -228,10 +230,7 @@ impl SearchIndex for DatabaseSearchIndex {
 
         let pages = search_file_pages(&db, scope, file_id, &query_text, limit, offset)
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to search file pages");
-                DatabaseSearchError::SearchFilePages
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to search file pages"))?;
 
         let total_hits = pages
             .first()
@@ -243,13 +242,13 @@ impl SearchIndex for DatabaseSearchIndex {
             results: pages
                 .into_iter()
                 .filter_map(DocboxSearchPageMatch::from_raw)
-                .map(PageResult::from)
+                .map(map_page_result)
                 .collect(),
         })
     }
 
     #[tracing::instrument(skip_all)]
-    async fn add_data(&self, data: Vec<SearchIndexData>) -> Result<(), SearchError> {
+    async fn add_data(&self, data: Vec<SearchIndexData>) -> eyre::Result<()> {
         let db = self.acquire_db().await?;
 
         for item in data {
@@ -273,8 +272,7 @@ impl SearchIndex for DatabaseSearchIndex {
 
             insert_file_pages(&db, item.item_id, pages)
                 .await
-                .inspect_err(|error| tracing::error!(?error, "failed to add search data"))
-                .map_err(DatabaseSearchError::AddData)?;
+                .inspect_err(|error| tracing::error!(?error, "failed to add search data"))?;
         }
 
         Ok(())
@@ -283,8 +281,8 @@ impl SearchIndex for DatabaseSearchIndex {
     async fn update_data(
         &self,
         item_id: uuid::Uuid,
-        data: crate::models::UpdateSearchIndexData,
-    ) -> Result<(), SearchError> {
+        data: UpdateSearchIndexData,
+    ) -> eyre::Result<()> {
         // No-op: Currently page data is never updated, and since this search implementation sources all other
         // data directly from the database it already has a copy of everything it needs so no changes need to be made
 
@@ -303,35 +301,35 @@ impl SearchIndex for DatabaseSearchIndex {
             delete_file_pages_by_file_id(&db, item_id)
                 .await
                 .inspect_err(|error| tracing::error!(?error, "failed to delete search data by id"))
-                .map_err(DatabaseSearchError::DeleteData)?;
+                .wrap_err("failed to delete data")?;
 
             // Insert the new pagess
             insert_file_pages(&db, item_id, pages)
                 .await
                 .inspect_err(|error| tracing::error!(?error, "failed to update search pages"))
-                .map_err(DatabaseSearchError::AddData)?;
+                .wrap_err("failed to add data")?;
         }
 
         Ok(())
     }
 
     #[tracing::instrument(skip(self))]
-    async fn delete_data(&self, id: uuid::Uuid) -> Result<(), SearchError> {
+    async fn delete_data(&self, id: uuid::Uuid) -> eyre::Result<()> {
         let db = self.acquire_db().await?;
         delete_file_pages_by_file_id(&db, id)
             .await
-            .inspect_err(|error| tracing::error!(?error, "failed to delete search data by id"))
-            .map_err(DatabaseSearchError::DeleteData)?;
+            .inspect_err(|error| tracing::error!(?error, "failed to delete search data by id"))?;
         Ok(())
     }
 
     #[tracing::instrument(skip(self))]
-    async fn delete_by_scope(&self, scope: DocumentBoxScopeRawRef<'_>) -> Result<(), SearchError> {
+    async fn delete_by_scope(&self, scope: DocumentBoxScopeRawRef<'_>) -> eyre::Result<()> {
         let db = self.acquire_db().await?;
         delete_file_pages_by_scope(&db, scope)
             .await
-            .inspect_err(|error| tracing::error!(?error, "failed to delete search data by scope"))
-            .map_err(DatabaseSearchError::DeleteData)?;
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to delete search data by scope")
+            })?;
         Ok(())
     }
 
@@ -339,61 +337,64 @@ impl SearchIndex for DatabaseSearchIndex {
     async fn get_pending_migrations(
         &self,
         applied_names: Vec<String>,
-    ) -> Result<Vec<String>, SearchError> {
+    ) -> eyre::Result<Vec<String>> {
         let pending = migrations::get_pending_migrations(applied_names);
         Ok(pending)
     }
 
     #[tracing::instrument(skip(self))]
-    async fn apply_migration(
+    async fn internal_apply_migration(
         &self,
         _tenant: &docbox_database::models::tenant::Tenant,
         _root_t: &mut docbox_database::DbTransaction<'_>,
         t: &mut docbox_database::DbTransaction<'_>,
         name: &str,
-    ) -> Result<(), SearchError> {
+    ) -> eyre::Result<()> {
         migrations::apply_migration(t, name).await
     }
-}
 
-impl From<DocboxSearchMatchRanked> for FlattenedItemResult {
-    fn from(value: DocboxSearchMatchRanked) -> Self {
-        let DocboxSearchMatchRanked {
-            search_match, rank, ..
-        } = value;
-        FlattenedItemResult {
-            item_ty: search_match.item_type.into(),
-            item_id: search_match.item_id,
-            document_box: search_match.document_box,
-            page_matches: search_match
-                .page_matches
-                .into_iter()
-                .filter_map(DocboxSearchPageMatch::from_raw)
-                .map(PageResult::from)
-                .collect(),
-            total_hits: search_match.total_hits as u64,
-            score: SearchScore::Float(rank as f32),
-            name_match: search_match.name_match,
-            content_match: search_match.content_match,
-        }
+    async fn close(&self) -> eyre::Result<()> {
+        self.db.close_tenant_pool(&self.tenant).await;
+        Ok(())
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SearchIndex> {
+        Box::new(self.clone())
     }
 }
 
-impl From<DocboxSearchPageMatch> for PageResult {
-    fn from(value: DocboxSearchPageMatch) -> Self {
-        PageResult {
-            matches: vec![value.matched],
-            page: value.page as u64,
-        }
+fn map_search_result(value: DocboxSearchMatchRanked) -> FlattenedItemResult {
+    let DocboxSearchMatchRanked {
+        search_match, rank, ..
+    } = value;
+    FlattenedItemResult {
+        item_ty: map_item_type(search_match.item_type),
+        item_id: search_match.item_id,
+        document_box: search_match.document_box,
+        page_matches: search_match
+            .page_matches
+            .into_iter()
+            .filter_map(DocboxSearchPageMatch::from_raw)
+            .map(map_page_result)
+            .collect(),
+        total_hits: search_match.total_hits as u64,
+        score: SearchScore::Float(rank as f32),
+        name_match: search_match.name_match,
+        content_match: search_match.content_match,
     }
 }
 
-impl From<DocboxSearchItemType> for SearchIndexType {
-    fn from(value: DocboxSearchItemType) -> Self {
-        match value {
-            DocboxSearchItemType::File => SearchIndexType::File,
-            DocboxSearchItemType::Folder => SearchIndexType::Folder,
-            DocboxSearchItemType::Link => SearchIndexType::Link,
-        }
+fn map_page_result(value: DocboxSearchPageMatch) -> PageResult {
+    PageResult {
+        matches: vec![value.matched],
+        page: value.page as u64,
+    }
+}
+
+fn map_item_type(value: DocboxSearchItemType) -> SearchIndexType {
+    match value {
+        DocboxSearchItemType::File => SearchIndexType::File,
+        DocboxSearchItemType::Folder => SearchIndexType::Folder,
+        DocboxSearchItemType::Link => SearchIndexType::Link,
     }
 }

@@ -47,7 +47,7 @@ async fn test_update_file_name_success() {
 
     let file = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -71,7 +71,7 @@ async fn test_update_file_name_success() {
 
     update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.clone(),
         None,
@@ -171,7 +171,7 @@ async fn test_update_file_folder_success() {
 
     let test_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -184,7 +184,7 @@ async fn test_update_file_folder_success() {
 
     let file = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -206,7 +206,7 @@ async fn test_update_file_folder_success() {
 
     let new_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -221,7 +221,7 @@ async fn test_update_file_folder_success() {
 
     update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.clone(),
         None,
@@ -316,7 +316,7 @@ async fn test_update_file_pinned_success() {
 
     let file = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -340,7 +340,7 @@ async fn test_update_file_pinned_success() {
 
     update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.clone(),
         None,
@@ -391,7 +391,7 @@ async fn test_update_file_folder_unknown_error() {
 
     let file = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -413,7 +413,7 @@ async fn test_update_file_folder_unknown_error() {
 
     let err = update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.file,
         None,

@@ -6,7 +6,7 @@ use docbox_database::{
     DbPool,
     models::{document_box::WithScope, file::File, folder::Folder, link::Link},
 };
-use docbox_search::{SearchError, TenantSearchIndex};
+use docbox_search::SearchIndex;
 use docbox_storage::StorageBackend;
 use futures::StreamExt;
 use thiserror::Error;
@@ -41,7 +41,7 @@ pub enum DeleteFolderError {
 #[derive(Debug, Error)]
 pub enum InternalDeleteFolderError {
     #[error(transparent)]
-    Search(#[from] SearchError),
+    Search(eyre::Report),
 
     #[error("failed to delete folder metadata")]
     Database,
@@ -50,7 +50,7 @@ pub enum InternalDeleteFolderError {
 pub async fn delete_folder(
     db: &DbPool,
     storage: &dyn StorageBackend,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     folder: Folder,
 ) -> Result<(), DeleteFolderError> {
@@ -84,12 +84,15 @@ pub async fn delete_folder(
 /// to properly delete the folder and all of its recursive contents
 async fn internal_delete_folder(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     folder: Folder,
 ) -> Result<(), InternalDeleteFolderError> {
     // Delete the indexed file contents
-    search.delete_data(folder.id).await?;
+    search
+        .delete_data(folder.id)
+        .await
+        .map_err(InternalDeleteFolderError::Search)?;
 
     let result = folder.delete(db).await.map_err(|error| {
         tracing::error!(?error, "failed to delete folder");

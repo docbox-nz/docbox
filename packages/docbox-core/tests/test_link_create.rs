@@ -33,7 +33,7 @@ async fn test_create_link_success() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: root,

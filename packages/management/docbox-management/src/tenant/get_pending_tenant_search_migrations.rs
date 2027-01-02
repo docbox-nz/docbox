@@ -4,7 +4,7 @@ use docbox_core::{
         DbErr, ROOT_DATABASE_NAME,
         models::{tenant::Tenant, tenant_migration::TenantMigration},
     },
-    search::{SearchError, SearchIndexFactory},
+    search::SearchIndexFactory,
 };
 use thiserror::Error;
 
@@ -14,13 +14,13 @@ pub enum GetPendingTenantMigrationsError {
     Database(#[from] DbErr),
 
     #[error("failed to apply migration: {0}")]
-    GetPendingMigrations(SearchError),
+    GetPendingMigrations(eyre::Report),
 }
 
 #[tracing::instrument(skip(db_provider, search_factory))]
 pub async fn get_pending_tenant_search_migrations(
     db_provider: &impl DatabaseProvider,
-    search_factory: &SearchIndexFactory,
+    search_factory: &dyn SearchIndexFactory,
     tenant: &Tenant,
 ) -> Result<Vec<String>, GetPendingTenantMigrationsError> {
     // Connect to the root database

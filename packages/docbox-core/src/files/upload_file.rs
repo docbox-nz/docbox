@@ -25,7 +25,7 @@ use docbox_processing::{
     ProcessingConfig, ProcessingError, ProcessingIndexMetadata, ProcessingLayer, QueuedUpload,
     process_file,
 };
-use docbox_search::{SearchError, TenantSearchIndex};
+use docbox_search::SearchIndex;
 use docbox_storage::{StorageBackend, UploadFileOptions};
 use mime::Mime;
 use std::ops::DerefMut;
@@ -39,7 +39,7 @@ use uuid::Uuid;
 pub enum UploadFileError {
     /// Failed to create the search index
     #[error("failed to create file search index: {0}")]
-    CreateIndex(SearchError),
+    CreateIndex(eyre::Report),
 
     /// Failed to create the file database row
     #[error("failed to create file entry")]
@@ -130,7 +130,7 @@ pub struct UploadedFileData {
 
 pub async fn upload_file(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     storage: &dyn StorageBackend,
     processing: &ProcessingLayer,
     events: &TenantEventPublisher,
@@ -140,16 +140,19 @@ pub async fn upload_file(
     let mut upload_state = UploadFileState::default();
 
     // Perform the creation of resources and processing
-    let data = match upload_file_inner(search, storage, processing, upload, &mut upload_state, 0)
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => {
-            tracing::error!(?error, "failed to complete inner file processing");
-            background_rollback_upload_file(search.clone(), storage.clone_backend(), upload_state);
-            return Err(error);
-        }
-    };
+    let data =
+        match upload_file_inner(search, storage, processing, upload, &mut upload_state, 0).await {
+            Ok(value) => value,
+            Err(error) => {
+                tracing::error!(?error, "failed to complete inner file processing");
+                background_rollback_upload_file(
+                    search.boxed_clone(),
+                    storage.clone_backend(),
+                    upload_state,
+                );
+                return Err(error);
+            }
+        };
 
     // Persist records to the database
     let mut db = db.begin().await.map_err(|error| {
@@ -165,14 +168,22 @@ pub async fn upload_file(
             }
 
             tracing::error!(?error, "failed to complete inner file processing");
-            background_rollback_upload_file(search.clone(), storage.clone_backend(), upload_state);
+            background_rollback_upload_file(
+                search.boxed_clone(),
+                storage.clone_backend(),
+                upload_state,
+            );
             return Err(error);
         }
     };
 
     if let Err(error) = db.commit().await {
         tracing::error!(?error, "failed to commit transaction");
-        background_rollback_upload_file(search.clone(), storage.clone_backend(), upload_state);
+        background_rollback_upload_file(
+            search.boxed_clone(),
+            storage.clone_backend(),
+            upload_state,
+        );
         return Err(UploadFileError::CommitTransaction(error));
     }
 
@@ -222,7 +233,7 @@ pub struct PreparedUploadData {
 /// - Store file metadata in the search index
 /// - Upload the main file to S3 if not already performed
 async fn upload_file_inner(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     storage: &dyn StorageBackend,
     processing: &ProcessingLayer,
     upload: UploadFile,
@@ -473,7 +484,7 @@ pub async fn store_generated_files(
 
 /// Performs a background rollback task on an uploaded file
 fn background_rollback_upload_file(
-    search: TenantSearchIndex,
+    search: Box<dyn SearchIndex>,
     storage: Box<dyn StorageBackend>,
     upload_state: UploadFileState,
 ) {
@@ -482,7 +493,7 @@ fn background_rollback_upload_file(
     // Attempt to rollback any allocated resources in the background
     tokio::spawn(
         async move {
-            rollback_upload_file(&search, storage.as_ref(), upload_state).await;
+            rollback_upload_file(search.as_ref(), storage.as_ref(), upload_state).await;
         }
         .instrument(span),
     );
@@ -491,7 +502,7 @@ fn background_rollback_upload_file(
 /// Performs the process of rolling back a file upload based
 /// on the current upload state
 async fn rollback_upload_file(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     storage: &dyn StorageBackend,
     upload_state: UploadFileState,
 ) {

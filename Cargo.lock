@@ -290,9 +290,9 @@ dependencies = [
 
 [[package]]
 name = "async-compression"
-version = "0.4.54"
+version = "0.4.59"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c31224bd2c09447484a1143f2fc1d871eb405789859c8e5470a3e7f95f40a18"
+checksum = "4f0f3facaaded2aa2a9b2104d6388578cfbe90fffe50f3f1f618ffdb1b5af800"
 dependencies = [
  "compression-codecs",
  "compression-core",
@@ -1656,9 +1656,9 @@ dependencies = [
 
 [[package]]
 name = "compression-codecs"
-version = "0.4.49"
+version = "0.4.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f938fc0d88fbe2c8d6f0e1ba96ba1165d89ff698e98468cd019d92cff2ecd367"
+checksum = "b6058d95b7d2e3a35ad97e6a57499a84238d4c53d5f33a57ef5eb14e53a68ccb"
 dependencies = [
  "compression-core",
  "flate2",
@@ -2063,7 +2063,10 @@ dependencies = [
  "docbox-processing",
  "docbox-processing-test-supports",
  "docbox-search",
+ "docbox-search-database",
+ "docbox-search-opensearch",
  "docbox-search-test-supports",
+ "docbox-search-typesense",
  "docbox-secrets",
  "docbox-secrets-aws",
  "docbox-secrets-memory",
@@ -2196,7 +2199,9 @@ version = "0.1.0"
 dependencies = [
  "docbox-database-test-supports",
  "docbox-management",
+ "docbox-search-database",
  "docbox-search-test-supports",
+ "docbox-search-typesense",
  "docbox-secrets-test-supports",
  "docbox-storage-test-supports",
  "serde_json",
@@ -2247,6 +2252,7 @@ dependencies = [
 name = "docbox-search"
 version = "0.13.1"
 dependencies = [
+ "async-trait",
  "aws-config",
  "chrono",
  "docbox-database",
@@ -2254,6 +2260,59 @@ dependencies = [
  "docbox-search-test-supports",
  "docbox-secrets",
  "docbox-secrets-memory",
+ "eyre",
+ "garde",
+ "itertools 0.15.0",
+ "mime",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "docbox-search-database"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "chrono",
+ "docbox-database",
+ "docbox-database-test-supports",
+ "docbox-search",
+ "docbox-search-test-supports",
+ "docbox-secrets",
+ "docbox-secrets-memory",
+ "eyre",
+ "garde",
+ "itertools 0.15.0",
+ "mime",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "docbox-search-opensearch"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "chrono",
+ "docbox-database",
+ "docbox-database-test-supports",
+ "docbox-search",
+ "docbox-search-test-supports",
+ "docbox-secrets",
+ "docbox-secrets-memory",
+ "eyre",
  "garde",
  "itertools 0.15.0",
  "mime",
@@ -2262,7 +2321,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_with",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
  "utoipa",
@@ -2277,10 +2335,40 @@ dependencies = [
  "docbox-database",
  "docbox-database-test-supports",
  "docbox-search",
+ "docbox-search-database",
+ "docbox-search-opensearch",
+ "docbox-search-typesense",
  "docbox-secrets",
  "docbox-secrets-memory",
  "reqwest",
  "testcontainers",
+]
+
+[[package]]
+name = "docbox-search-typesense"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "chrono",
+ "docbox-database",
+ "docbox-database-test-supports",
+ "docbox-search",
+ "docbox-search-test-supports",
+ "docbox-secrets",
+ "docbox-secrets-memory",
+ "eyre",
+ "garde",
+ "itertools 0.15.0",
+ "mime",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]

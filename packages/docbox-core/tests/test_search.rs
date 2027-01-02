@@ -12,7 +12,7 @@ use docbox_database::{
 use docbox_database_test_supports::{test_database_container, test_tenant, test_tenant_database};
 use docbox_processing::ProcessingIndexMetadata;
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex,
     models::{DocumentPage, FileSearchRequest, SearchRequest},
 };
 use itertools::Itertools;
@@ -35,7 +35,7 @@ const SEED_FILE_ID_2: Uuid = uuid!("ceaaa68f-df24-4038-b424-db7c0fc6d98a");
 
 async fn seed_index_data(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     scope: &str,
     samples: usize,
 ) -> (DocumentBox, Folder) {
@@ -161,9 +161,7 @@ async fn test_search() {
 
     // Open search requires a refresh before we can see the new data
     // we force one immediately for the test so we can see the results
-    if let TenantSearchIndex::OpenSearch(search) = &search {
-        search.refresh_and_wait().await.unwrap();
-    }
+    search.tests_refresh_and_wait().await.unwrap();
 
     let results = search
         .search_index(
@@ -202,7 +200,7 @@ async fn test_search_database() {
 
     println!("finished initialize");
 
-    let (document_box, root) = seed_index_data(&tenant_db, &search, "test", 100).await;
+    let (document_box, root) = seed_index_data(&tenant_db, search.as_ref(), "test", 100).await;
 
     // Seed our special search content
     let create_file = CreateFile {
@@ -248,7 +246,7 @@ async fn test_search_database() {
 
     println!("finished seeding first data batch");
 
-    seed_index_data(&tenant_db, &search, "test_other_scope", 50_000).await;
+    seed_index_data(&tenant_db, search.as_ref(), "test_other_scope", 50_000).await;
 
     println!("finished seeding data");
 
@@ -333,7 +331,7 @@ async fn test_search_typesense() {
 
     println!("finished initialize");
 
-    let (document_box, root) = seed_index_data(&tenant_db, &search, "test", 100).await;
+    let (document_box, root) = seed_index_data(&tenant_db, search.as_ref(), "test", 100).await;
 
     // Seed our special search content
     let create_file = CreateFile {
@@ -379,7 +377,7 @@ async fn test_search_typesense() {
 
     println!("finished seeding first data batch");
 
-    seed_index_data(&tenant_db, &search, "test_other_scope", 50_000).await;
+    seed_index_data(&tenant_db, search.as_ref(), "test_other_scope", 50_000).await;
 
     println!("finished seeding data");
 

@@ -33,7 +33,7 @@ async fn test_create_folder_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root,

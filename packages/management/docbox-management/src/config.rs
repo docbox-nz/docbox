@@ -1,10 +1,10 @@
 use aws_config::SdkConfig;
 use docbox_core::{
     factories::{
+        search::SearchIndexFactoryConfig,
         secrets::{SecretsManagerConfig, create_secrets_manager_from_config},
         storage::StorageLayerFactoryConfig,
     },
-    search::SearchIndexFactoryConfig,
     secrets::parsed_secret,
 };
 use serde::{Deserialize, Serialize};

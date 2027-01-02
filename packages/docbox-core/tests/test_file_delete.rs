@@ -44,7 +44,7 @@ async fn test_file_delete_success() {
 
     let file = upload_file(
         &db,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -69,7 +69,7 @@ async fn test_file_delete_success() {
     delete_file(
         &db,
         storage.as_ref(),
-        &search,
+        search.as_ref(),
         &events,
         file,
         document_box.scope,
@@ -123,7 +123,7 @@ async fn test_file_delete_unknown_no_event() {
     delete_file(
         &db,
         storage.as_ref(),
-        &search,
+        search.as_ref(),
         &events,
         fake_file,
         document_box.scope,

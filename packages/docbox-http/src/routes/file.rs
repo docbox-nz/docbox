@@ -179,12 +179,19 @@ pub async fn upload(
 
     // Handle synchronous request waiting for the task to complete before responding
     if !req.asynchronous.unwrap_or_default() {
-        let data = upload_file(&db, &search, storage.as_ref(), &processing, &events, upload)
-            .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to upload file");
-                HttpFileError::UploadFileError(error)
-            })?;
+        let data = upload_file(
+            &db,
+            search.as_ref(),
+            storage.as_ref(),
+            &processing,
+            &events,
+            upload,
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(?error, "failed to upload file");
+            HttpFileError::UploadFileError(error)
+        })?;
         let result = map_uploaded_file(data, &created_by);
         return Ok(Json(FileUploadResponse::Sync(Box::new(result))));
     }
@@ -196,21 +203,28 @@ pub async fn upload(
         db.clone(),
         scope.clone(),
         async move {
-            let result = upload_file(&db, &search, storage.as_ref(), &processing, &events, upload)
-                .await
-                .map_err(|error| {
-                    tracing::error!(?error, "failed to upload file");
-                    DynHttpError::from(HttpFileError::UploadFileError(error))
+            let result = upload_file(
+                &db,
+                search.as_ref(),
+                storage.as_ref(),
+                &processing,
+                &events,
+                upload,
+            )
+            .await
+            .map_err(|error| {
+                tracing::error!(?error, "failed to upload file");
+                DynHttpError::from(HttpFileError::UploadFileError(error))
+            })
+            // Map the response into the desired format
+            .map(|data| map_uploaded_file(data, &created_by))
+            // Serialize the response for storage
+            .and_then(|value| {
+                serde_json::to_value(&value).map_err(|error| {
+                    tracing::error!(?error, "failed to serialize upload task outcome");
+                    DynHttpError::from(HttpCommonError::ServerError)
                 })
-                // Map the response into the desired format
-                .map(|data| map_uploaded_file(data, &created_by))
-                // Serialize the response for storage
-                .and_then(|value| {
-                    serde_json::to_value(&value).map_err(|error| {
-                        tracing::error!(?error, "failed to serialize upload task outcome");
-                        DynHttpError::from(HttpCommonError::ServerError)
-                    })
-                });
+            });
 
             match result {
                 Ok(value) => (TaskStatus::Completed, value),
@@ -602,14 +616,21 @@ pub async fn update(
         pinned: req.pinned,
     };
 
-    docbox_core::files::update_file::update_file(&db, &search, &scope, file, user_id, update)
-        .await
-        .map_err(|error| match error {
-            UpdateFileError::UnknownTargetFolder => {
-                DynHttpError::from(HttpFolderError::UnknownTargetFolder)
-            }
-            _ => DynHttpError::from(HttpCommonError::ServerError),
-        })?;
+    docbox_core::files::update_file::update_file(
+        &db,
+        search.as_ref(),
+        &scope,
+        file,
+        user_id,
+        update,
+    )
+    .await
+    .map_err(|error| match error {
+        UpdateFileError::UnknownTargetFolder => {
+            DynHttpError::from(HttpFolderError::UnknownTargetFolder)
+        }
+        _ => DynHttpError::from(HttpCommonError::ServerError),
+    })?;
 
     Ok(StatusCode::OK)
 }
@@ -867,7 +888,7 @@ pub async fn delete(
         })?
         .ok_or(HttpFileError::UnknownFile)?;
 
-    delete_file(&db, storage.as_ref(), &search, &events, file, scope)
+    delete_file(&db, storage.as_ref(), search.as_ref(), &events, file, scope)
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to delete file");

@@ -41,7 +41,7 @@ async fn test_delete_folder_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root,
@@ -62,7 +62,7 @@ async fn test_delete_folder_success() {
     let folder_id = folder.id;
 
     // Delete the folder
-    delete_folder(&db, storage.as_ref(), &search, &events, folder)
+    delete_folder(&db, storage.as_ref(), search.as_ref(), &events, folder)
         .await
         .unwrap();
 
@@ -128,7 +128,7 @@ async fn test_delete_folder_children_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root,
@@ -144,7 +144,7 @@ async fn test_delete_folder_children_success() {
 
     let sub_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: folder.clone(),
@@ -160,7 +160,7 @@ async fn test_delete_folder_children_success() {
 
     let sub_folder_2 = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: folder.clone(),
@@ -176,7 +176,7 @@ async fn test_delete_folder_children_success() {
 
     let sub_folder_3 = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: sub_folder_2.clone(),
@@ -193,7 +193,7 @@ async fn test_delete_folder_children_success() {
     let folder_id = folder.id;
 
     // Delete the folder
-    delete_folder(&db, storage.as_ref(), &search, &events, folder)
+    delete_folder(&db, storage.as_ref(), search.as_ref(), &events, folder)
         .await
         .unwrap();
 
@@ -289,7 +289,7 @@ async fn test_delete_unknown_folder() {
     };
 
     // Delete the folder
-    delete_folder(&db, storage.as_ref(), &search, &events, fake_folder)
+    delete_folder(&db, storage.as_ref(), search.as_ref(), &events, fake_folder)
         .await
         .unwrap();
 

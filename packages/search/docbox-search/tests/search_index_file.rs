@@ -1,7 +1,7 @@
 use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
 use docbox_database_test_supports::{make_test_document_box, make_test_file};
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex,
     models::{DocumentPage, FileSearchRequest},
 };
 use docbox_search_test_supports::{
@@ -11,7 +11,7 @@ use docbox_search_test_supports::{
 };
 
 async fn test_assert_search_index_file(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     tenant: &Tenant,
     pool: &DatabasePoolCache,
 ) {
@@ -42,9 +42,7 @@ async fn test_assert_search_index_file(
 
     // Open search requires a refresh before we can see the new data
     // we force one immediately for the test so we can see the results
-    if let TenantSearchIndex::OpenSearch(search) = &search {
-        search.refresh_and_wait().await.unwrap();
-    }
+    search.tests_refresh_and_wait().await.unwrap();
 
     // Search for the page content directly on the file
     let file_search_request = FileSearchRequest {
@@ -72,17 +70,17 @@ async fn test_assert_search_index_file(
 #[tokio::test]
 async fn test_typesense_search_index_file() {
     let (search, tenant, pool, _db_container, _s_c) = typesense_search_test_harness().await;
-    test_assert_search_index_file(&search, &tenant, &pool).await;
+    test_assert_search_index_file(search.as_ref(), &tenant, &pool).await;
 }
 
 #[tokio::test]
 async fn test_opensearch_search_index_file() {
     let (search, tenant, pool, _db_container, _s_c) = opensearch_search_test_harness().await;
-    test_assert_search_index_file(&search, &tenant, &pool).await;
+    test_assert_search_index_file(search.as_ref(), &tenant, &pool).await;
 }
 
 #[tokio::test]
 async fn test_database_search_index_file() {
     let (search, tenant, pool, _db_container) = database_search_test_harness().await;
-    test_assert_search_index_file(&search, &tenant, &pool).await;
+    test_assert_search_index_file(search.as_ref(), &tenant, &pool).await;
 }

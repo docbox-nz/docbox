@@ -1,7 +1,7 @@
 use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
 use docbox_database_test_supports::{make_test_document_box, make_test_file};
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex,
     models::{DocumentPage, FileSearchRequest, SearchRequest, UpdateSearchIndexData},
 };
 use docbox_search_test_supports::{
@@ -12,7 +12,7 @@ use docbox_search_test_supports::{
 use std::slice;
 
 async fn test_assert_update_data(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     tenant: &Tenant,
     pool: &DatabasePoolCache,
 ) {
@@ -44,9 +44,7 @@ async fn test_assert_update_data(
 
     // Open search requires a refresh before we can see the new data
     // we force one immediately for the test so we can see the results
-    if let TenantSearchIndex::OpenSearch(search) = &search {
-        search.refresh_and_wait().await.unwrap();
-    }
+    search.tests_refresh_and_wait().await.unwrap();
 
     // We must rename the file on the database side so the database provider
     // sees the new name
@@ -77,9 +75,7 @@ async fn test_assert_update_data(
 
     // Open search requires a refresh before we can see the new data
     // we force one immediately for the test so we can see the results
-    if let TenantSearchIndex::OpenSearch(search) = &search {
-        search.refresh_and_wait().await.unwrap();
-    }
+    search.tests_refresh_and_wait().await.unwrap();
 
     // Search for the file by name
     let search_request = SearchRequest {
@@ -122,17 +118,17 @@ async fn test_assert_update_data(
 #[tokio::test]
 async fn test_typesense_update_data() {
     let (search, tenant, pool, _db_container, _s_c) = typesense_search_test_harness().await;
-    test_assert_update_data(&search, &tenant, &pool).await;
+    test_assert_update_data(search.as_ref(), &tenant, &pool).await;
 }
 
 #[tokio::test]
 async fn test_opensearch_update_data() {
     let (search, tenant, pool, _db_container, _s_c) = opensearch_search_test_harness().await;
-    test_assert_update_data(&search, &tenant, &pool).await;
+    test_assert_update_data(search.as_ref(), &tenant, &pool).await;
 }
 
 #[tokio::test]
 async fn test_database_update_data() {
     let (search, tenant, pool, _db_container) = database_search_test_harness().await;
-    test_assert_update_data(&search, &tenant, &pool).await;
+    test_assert_update_data(search.as_ref(), &tenant, &pool).await;
 }

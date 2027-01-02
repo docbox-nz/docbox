@@ -12,12 +12,9 @@ readme.workspace = true
 [dependencies]
 docbox-database.workspace = true
 docbox-secrets.workspace = true
+eyre.workspace = true
 
 tokio.workspace = true
-
-reqwest = { workspace = true, features = ["json"] }
-
-thiserror.workspace = true
 
 serde.workspace = true
 serde_json.workspace = true
@@ -38,12 +35,7 @@ mime.workspace = true
 utoipa.workspace = true
 
 itertools.workspace = true
-
-# Opensearch client for Opensearch backend
-[dependencies.opensearch]
-version = "2.4.0"
-default-features = false
-features = ["rustls-tls", "aws-auth"]
+async-trait.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros"] }

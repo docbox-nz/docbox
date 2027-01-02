@@ -1,4 +1,3 @@
-use super::TypesenseSearchError;
 use docbox_secrets::{Secret, SecretsManager};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
@@ -11,7 +10,7 @@ pub enum TypesenseApiKeyProvider {
 }
 
 impl ApiKeyProvider for TypesenseApiKeyProvider {
-    async fn get_api_key(&self) -> Result<String, TypesenseSearchError> {
+    async fn get_api_key(&self) -> eyre::Result<String> {
         match self {
             TypesenseApiKeyProvider::ApiKey(value) => value.get_api_key().await,
             TypesenseApiKeyProvider::Secret(value) => value.get_api_key().await,
@@ -21,7 +20,7 @@ impl ApiKeyProvider for TypesenseApiKeyProvider {
 
 /// Trait for something that can provide an API key for typesense
 pub(crate) trait ApiKeyProvider {
-    async fn get_api_key(&self) -> Result<String, TypesenseSearchError>;
+    async fn get_api_key(&self) -> eyre::Result<String>;
 }
 
 /// API key from a secret manager that must be loaded at runtime
@@ -47,28 +46,28 @@ impl TypesenseApiKeySecret {
 }
 
 impl ApiKeyProvider for TypesenseApiKeySecret {
-    async fn get_api_key(&self) -> Result<String, TypesenseSearchError> {
+    async fn get_api_key(&self) -> eyre::Result<String> {
         let secret_value = &mut *self.secret_value.lock().await;
         if let Some(value) = secret_value.as_ref() {
             return Ok(value.clone());
         }
 
-        match self.secrets.get_secret(&self.secret_name).await {
-            Ok(Some(Secret::String(value))) => Ok(value),
+        match self
+            .secrets
+            .get_secret(&self.secret_name)
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to get api key secret"))?
+        {
+            Some(Secret::String(value)) => Ok(value),
 
-            Ok(Some(Secret::Binary(_))) => {
+            Some(Secret::Binary(_)) => {
                 tracing::error!("expected string secret for typesense api key but got binary");
-                Err(TypesenseSearchError::GetSecret)
+                eyre::bail!("expected string secret for typesense api key but got binary")
             }
 
-            Ok(None) => {
+            None => {
                 tracing::error!(secret_name = ?self.secret_name, "secret not found");
-                Err(TypesenseSearchError::GetSecret)
-            }
-
-            Err(error) => {
-                tracing::error!(?error, "failed to get api key secret");
-                Err(TypesenseSearchError::GetSecret)
+                eyre::bail!("typesense api key secret not found")
             }
         }
     }
@@ -93,7 +92,7 @@ impl Debug for TypesenseApiKey {
 }
 
 impl ApiKeyProvider for TypesenseApiKey {
-    async fn get_api_key(&self) -> Result<String, TypesenseSearchError> {
+    async fn get_api_key(&self) -> eyre::Result<String> {
         Ok(self.0.clone())
     }
 }

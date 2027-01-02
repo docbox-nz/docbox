@@ -19,7 +19,7 @@ use docbox_database::{
     },
 };
 use docbox_processing::{ProcessingConfig, ProcessingError, ProcessingLayer};
-use docbox_search::TenantSearchIndex;
+use docbox_search::SearchIndex;
 use docbox_storage::StorageBackend;
 use mime::Mime;
 use serde::Serialize;
@@ -171,7 +171,7 @@ pub struct CompletePresigned {
 /// properly cleaned up
 pub async fn safe_complete_presigned(
     db_pool: DbPool,
-    search: TenantSearchIndex,
+    search: Box<dyn SearchIndex>,
     storage: Box<dyn StorageBackend>,
     events: TenantEventPublisher,
     processing: ProcessingLayer,
@@ -179,7 +179,7 @@ pub async fn safe_complete_presigned(
 ) -> Result<(), PresignedUploadError> {
     match complete_presigned(
         &db_pool,
-        &search,
+        search.as_ref(),
         storage.as_ref(),
         &processing,
         &events,
@@ -218,7 +218,7 @@ pub async fn safe_complete_presigned(
 /// Completes a presigned file upload
 pub async fn complete_presigned(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     storage: &dyn StorageBackend,
     processing: &ProcessingLayer,
     events: &TenantEventPublisher,

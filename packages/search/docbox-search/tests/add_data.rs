@@ -1,7 +1,7 @@
 use docbox_database::{DatabasePoolCache, models::tenant::Tenant};
 use docbox_database_test_supports::{make_test_document_box, make_test_file};
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex,
     models::{DocumentPage, FileSearchRequest, SearchRequest},
 };
 use docbox_search_test_supports::{
@@ -11,11 +11,7 @@ use docbox_search_test_supports::{
 };
 use std::slice;
 
-async fn test_assert_add_data(
-    search: &TenantSearchIndex,
-    tenant: &Tenant,
-    pool: &DatabasePoolCache,
-) {
+async fn test_assert_add_data(search: &dyn SearchIndex, tenant: &Tenant, pool: &DatabasePoolCache) {
     // Create the index
     test_create_search_index(search, tenant, pool).await;
 
@@ -44,9 +40,7 @@ async fn test_assert_add_data(
 
     // Open search requires a refresh before we can see the new data
     // we force one immediately for the test so we can see the results
-    if let TenantSearchIndex::OpenSearch(search) = &search {
-        search.refresh_and_wait().await.unwrap();
-    }
+    search.tests_refresh_and_wait().await.unwrap();
 
     // Search for the file by name
     let search_request = SearchRequest {
@@ -90,19 +84,19 @@ async fn test_assert_add_data(
 #[tokio::test]
 async fn test_typesense_add_data() {
     let (search, tenant, pool, _db_container, _s_c) = typesense_search_test_harness().await;
-    test_assert_add_data(&search, &tenant, &pool).await;
+    test_assert_add_data(search.as_ref(), &tenant, &pool).await;
 }
 
 /// Tests that a opensearch search index can be created
 #[tokio::test]
 async fn test_opensearch_add_data() {
     let (search, tenant, pool, _db_container, _s_c) = opensearch_search_test_harness().await;
-    test_assert_add_data(&search, &tenant, &pool).await;
+    test_assert_add_data(search.as_ref(), &tenant, &pool).await;
 }
 
 /// Tests that a database search index can be created
 #[tokio::test]
 async fn test_database_add_data() {
     let (search, tenant, pool, _db_container) = database_search_test_harness().await;
-    test_assert_add_data(&search, &tenant, &pool).await;
+    test_assert_add_data(search.as_ref(), &tenant, &pool).await;
 }

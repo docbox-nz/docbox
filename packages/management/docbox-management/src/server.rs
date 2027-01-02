@@ -8,10 +8,11 @@ use docbox_core::{
     database::{DatabasePoolCache, DatabasePoolCacheConfig},
     events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
     factories::{
+        search::create_search_index_factory_from_config,
         secrets::create_secrets_manager_from_config,
         storage::create_storage_backend_factory_from_config,
     },
-    search::{SearchIndexFactory, SearchIndexFactoryError},
+    search::SearchIndexFactory,
     secrets::{SecretsManager, parsed_secret},
     storage::StorageBackendFactory,
 };
@@ -33,7 +34,7 @@ pub enum LoadManagedServerError {
     MissingSetupUser,
 
     #[error("failed to create search index factory: {0}")]
-    CreateSearchFactory(#[from] SearchIndexFactoryError),
+    CreateSearchFactory(eyre::Report),
 }
 
 /// Loaded server with all dependencies required to perform
@@ -46,7 +47,7 @@ pub struct ManagedServer {
     /// Secrets manager access
     pub secrets: Box<dyn SecretsManager>,
     /// Search access
-    pub search: SearchIndexFactory,
+    pub search: Box<dyn SearchIndexFactory>,
     /// Storage access
     pub storage: Arc<dyn StorageBackendFactory>,
     /// Events access
@@ -75,12 +76,13 @@ pub async fn load_managed_server(
     ));
 
     // Setup search factory
-    let search = SearchIndexFactory::from_config(
+    let search = create_search_index_factory_from_config(
         aws_config,
         secrets.boxed_clone(),
         db_cache.clone(),
         config.search.clone(),
-    )?;
+    )
+    .map_err(LoadManagedServerError::CreateSearchFactory)?;
 
     // Setup storage factory
     let storage = Arc::from(create_storage_backend_factory_from_config(

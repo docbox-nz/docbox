@@ -1,14 +1,14 @@
 use docbox_database::models::{document_box::DocumentBoxScopeRaw, file::CreateFile};
 use docbox_processing::ProcessingIndexMetadata;
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex,
     models::{SearchIndexData, SearchIndexType},
 };
 
 use super::upload_file::UploadFileError;
 
 pub async fn store_file_index(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     file: &CreateFile,
     document_box: &DocumentBoxScopeRaw,
     index_metadata: Option<ProcessingIndexMetadata>,

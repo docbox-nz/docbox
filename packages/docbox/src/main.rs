@@ -14,6 +14,7 @@ use docbox_http::{
         database::{DatabasePoolCache, DatabasePoolCacheConfig},
         events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
         factories::{
+            search::{SearchIndexFactoryConfig, create_search_index_factory_from_config},
             secrets::{SecretsManagerConfig, create_secrets_manager_from_config},
             storage::{StorageLayerFactoryConfig, create_storage_backend_factory_from_config},
         },
@@ -26,7 +27,7 @@ use docbox_http::{
             ProcessingLayer, ProcessingLayerConfig,
             office::{OfficeConverter, OfficeConverterConfig, OfficeProcessingLayer},
         },
-        search::{SearchIndexFactory, SearchIndexFactoryConfig},
+        search::SearchIndexFactory,
         storage::StorageBackendFactory,
         tenant::tenant_cache::TenantCache,
         web_scraper::{WebsiteMetaService, WebsiteMetaServiceConfig},
@@ -126,8 +127,13 @@ async fn server(aws_config: SdkConfig) -> eyre::Result<()> {
 
     // Setup search index factory
     let search_config = SearchIndexFactoryConfig::from_env()?;
-    let search_index_factory =
-        SearchIndexFactory::from_config(&aws_config, secrets, db_cache.clone(), search_config)?;
+    let search_index_factory: Arc<dyn SearchIndexFactory> =
+        Arc::from(create_search_index_factory_from_config(
+            &aws_config,
+            secrets,
+            db_cache.clone(),
+            search_config,
+        )?);
 
     // Setup storage factory
     let storage_factory_config = StorageLayerFactoryConfig::from_env()?;

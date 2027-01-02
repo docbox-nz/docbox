@@ -6,6 +6,9 @@ members = [
   "packages/docbox-core",
   "packages/docbox-web-scraper",
   "packages/search/docbox-search",
+  "packages/search/docbox-search-database",
+  "packages/search/docbox-search-opensearch",
+  "packages/search/docbox-search-typesense",
   "packages/search/docbox-search-test-supports",
   "packages/database/docbox-database",
   "packages/database/docbox-database-test-supports",
@@ -43,6 +46,9 @@ docbox-processing-test-supports = { path = "packages/processing/docbox-processin
 
 # Search access
 docbox-search = { version = "0.13.0", path = "packages/search/docbox-search" }
+docbox-search-database = { version = "0.1.0", path = "packages/search/docbox-search-database" }
+docbox-search-opensearch = { version = "0.1.0", path = "packages/search/docbox-search-opensearch" }
+docbox-search-typesense = { version = "0.1.0", path = "packages/search/docbox-search-typesense" }
 docbox-search-test-supports = { path = "packages/search/docbox-search-test-supports" }
 
 # Secret management

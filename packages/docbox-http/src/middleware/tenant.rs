@@ -13,7 +13,7 @@ use axum::{
 use docbox_core::{
     database::{DatabasePoolCache, DbPool, models::tenant::Tenant},
     events::{EventPublisherFactory, TenantEventPublisher},
-    search::{SearchIndexFactory, TenantSearchIndex},
+    search::{SearchIndex, SearchIndexFactory},
     storage::{StorageBackend, StorageBackendFactory},
     tenant::{tenant_cache::TenantCache, tenant_options_ext::TenantOptionsExt},
 };
@@ -167,7 +167,7 @@ where
 }
 
 /// Tenant open search instance
-pub struct TenantSearch(pub TenantSearchIndex);
+pub struct TenantSearch(pub Box<dyn SearchIndex>);
 
 impl<S> FromRequestParts<S> for TenantSearch
 where
@@ -183,10 +183,13 @@ where
         })?;
 
         // Extract search index factory
-        let factory: &SearchIndexFactory = parts.extensions.get().ok_or_else(|| {
-            tracing::error!("search index factory is missing");
-            HttpCommonError::ServerError
-        })?;
+        let factory = parts
+            .extensions
+            .get::<Arc<dyn SearchIndexFactory>>()
+            .ok_or_else(|| {
+                tracing::error!("search index factory is missing");
+                HttpCommonError::ServerError
+            })?;
 
         // Create search index
         let search = factory.create_search_index(tenant);

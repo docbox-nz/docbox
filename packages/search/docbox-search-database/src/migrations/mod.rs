@@ -1,4 +1,4 @@
-use crate::{DatabaseSearchError, SearchError};
+use eyre::{Context, ContextCompat};
 
 /// Collection of migrations to apply against the database for the database
 /// backed search index
@@ -37,17 +37,17 @@ pub fn get_pending_migrations(applied_names: Vec<String>) -> Vec<String> {
 pub async fn apply_migration(
     t: &mut docbox_database::DbTransaction<'_>,
     name: &str,
-) -> Result<(), SearchError> {
+) -> eyre::Result<()> {
     let (_, migration) = TENANT_MIGRATIONS
         .iter()
         .find(|(migration_name, _)| name.eq(*migration_name))
-        .ok_or(DatabaseSearchError::MigrationNotFound)?;
+        .wrap_err("migration not found")?;
 
     // Apply the migration
     docbox_database::migrations::apply_migration(t, name, migration)
         .await
         .inspect_err(|error| tracing::error!(?error, "failed to apply migration"))
-        .map_err(DatabaseSearchError::ApplyMigration)?;
+        .wrap_err("failed to apply migration")?;
 
     Ok(())
 }

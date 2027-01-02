@@ -6,9 +6,8 @@ use docbox_database_test_supports::{
     database_pool::{create_test_database_pool_cache, test_database_prepare},
     test_database_container, test_tenant,
 };
-use docbox_search::{
-    DatabaseSearchConfig, DatabaseSearchIndexFactory, SearchIndexFactory, TenantSearchIndex,
-};
+use docbox_search::{SearchIndex, SearchIndexFactory};
+use docbox_search_database::{DatabaseSearchConfig, DatabaseSearchIndexFactory};
 use docbox_secrets::SecretsManager;
 use docbox_secrets_memory::MemorySecretManager;
 
@@ -23,27 +22,27 @@ pub async fn test_tenant_database_prepare() -> (DatabaseContainer, Arc<DatabaseP
     (db_container, pool)
 }
 
-pub fn test_database_search(pool: Arc<DatabasePoolCache>) -> SearchIndexFactory {
-    DatabaseSearchIndexFactory::from_config(pool, DatabaseSearchConfig::default())
-        .map(SearchIndexFactory::Database)
-        .unwrap()
+pub fn test_database_search(pool: Arc<DatabasePoolCache>) -> Box<dyn SearchIndexFactory> {
+    Box::new(
+        DatabaseSearchIndexFactory::from_config(pool, DatabaseSearchConfig::default()).unwrap(),
+    )
 }
 
 /// Ensure [`docbox_database_test_supports::create_test_tenant_full`] is used to construct a real tenant and
 /// tenant database before using this
 pub async fn test_tenant_database_search(
     pool: &DatabasePoolCache,
-    search: &SearchIndexFactory,
+    search: &dyn SearchIndexFactory,
     tenant: &Tenant,
-) -> TenantSearchIndex {
+) -> Box<dyn SearchIndex> {
     let search = search.create_search_index(tenant);
     search.create_index().await.unwrap();
-    test_apply_search_index_migrations(pool, tenant, &search).await;
+    test_apply_search_index_migrations(pool, tenant, search.as_ref()).await;
     search
 }
 
 pub async fn database_search_test_harness() -> (
-    TenantSearchIndex,
+    Box<dyn SearchIndex>,
     Tenant,
     Arc<DatabasePoolCache>,
     DatabaseContainer,
@@ -54,7 +53,7 @@ pub async fn database_search_test_harness() -> (
     let (tenant, _) = create_test_tenant_full(&pool, &tenant).await;
 
     let search = test_database_search(pool.clone());
-    let search = test_tenant_database_search(&pool, &search, &tenant).await;
+    let search = test_tenant_database_search(&pool, search.as_ref(), &tenant).await;
 
     (search, tenant, pool, db_container)
 }

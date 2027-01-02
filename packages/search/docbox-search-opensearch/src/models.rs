@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use uuid::Uuid;
 
-use crate::models::{DocumentPage, SearchIndexType};
+use docbox_search::models::{DocumentPage, SearchIndexType};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OsSearchIndexData {

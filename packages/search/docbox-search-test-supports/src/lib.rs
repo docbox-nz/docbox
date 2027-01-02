@@ -3,7 +3,7 @@ use docbox_database::{
     models::{document_box::DocumentBoxScopeRaw, file::File, tenant::Tenant},
 };
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex, apply_migrations,
     models::{DocumentPage, SearchIndexData, SearchIndexType},
 };
 
@@ -14,7 +14,7 @@ pub mod typesense;
 /// Tests a search index creation succeeds, after creation index_exists should
 /// report true
 pub async fn test_create_search_index(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     tenant: &Tenant,
     pool: &DatabasePoolCache,
 ) {
@@ -29,7 +29,7 @@ pub async fn test_create_search_index(
 pub async fn test_apply_search_index_migrations(
     pool: &DatabasePoolCache,
     tenant: &Tenant,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
 ) {
     let root_db = pool.get_root_pool().await.unwrap();
     let tenant_db = pool.get_tenant_pool(tenant).await.unwrap();
@@ -37,8 +37,7 @@ pub async fn test_apply_search_index_migrations(
     let mut root_trans = root_db.begin().await.unwrap();
     let mut trans = tenant_db.begin().await.unwrap();
 
-    search
-        .apply_migrations(tenant, &mut root_trans, &mut trans, None)
+    apply_migrations(search, tenant, &mut root_trans, &mut trans, None)
         .await
         .unwrap();
 

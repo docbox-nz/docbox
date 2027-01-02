@@ -399,14 +399,21 @@ pub async fn update(
         pinned: req.pinned,
     };
 
-    docbox_core::links::update_link::update_link(&db, &search, &scope, link, user_id, update)
-        .await
-        .map_err(|error| match error {
-            UpdateLinkError::UnknownTargetFolder => {
-                DynHttpError::from(HttpFolderError::UnknownTargetFolder)
-            }
-            _ => DynHttpError::from(HttpCommonError::ServerError),
-        })?;
+    docbox_core::links::update_link::update_link(
+        &db,
+        search.as_ref(),
+        &scope,
+        link,
+        user_id,
+        update,
+    )
+    .await
+    .map_err(|error| match error {
+        UpdateLinkError::UnknownTargetFolder => {
+            DynHttpError::from(HttpFolderError::UnknownTargetFolder)
+        }
+        _ => DynHttpError::from(HttpCommonError::ServerError),
+    })?;
 
     Ok(StatusCode::OK)
 }
@@ -441,7 +448,7 @@ pub async fn delete(
 
     let link = find_link(&db, &scope, link_id).await?;
 
-    delete_link(&db, &search, &events, link, scope)
+    delete_link(&db, search.as_ref(), &events, link, scope)
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to delete folder");

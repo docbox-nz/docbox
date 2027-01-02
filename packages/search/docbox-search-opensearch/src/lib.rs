@@ -5,34 +5,35 @@
 //! * `DOCBOX_OPENSEARCH_URL` - URL for the opensearch server
 //! * `DOCBOX_OPENSEARCH_USE_PROXY` - Whether to use the system proxy when talking to the server
 
-use crate::SearchError;
-use crate::models::FileSearchRequest;
-use crate::opensearch::models::{
+use crate::models::{
     BulkIndexEntry, BulkUpdateEntry, OsSearchIndexData, OsUpdateSearchIndexData, SearchResponse,
 };
-
-use super::models::{FlattenedItemResult, PageResult, SearchScore};
-use super::{
-    SearchIndex,
+use async_trait::async_trait;
+use aws_config::SdkConfig;
+use docbox_database::{
+    DbTransaction,
     models::{
-        FileSearchResults, SearchIndexData, SearchRequest, SearchResults, UpdateSearchIndexData,
+        document_box::{DocumentBoxScopeRaw, DocumentBoxScopeRawRef},
+        file::FileId,
+        folder::FolderId,
+        tenant::Tenant,
     },
 };
-use aws_config::SdkConfig;
-use docbox_database::DbTransaction;
-use docbox_database::models::document_box::DocumentBoxScopeRawRef;
-use docbox_database::models::file::FileId;
-use docbox_database::models::{
-    document_box::DocumentBoxScopeRaw, folder::FolderId, tenant::Tenant,
+use docbox_search::{
+    SearchIndex, SearchIndexFactory,
+    models::{
+        FileSearchRequest, FileSearchResults, FlattenedItemResult, PageResult, SearchIndexData,
+        SearchRequest, SearchResults, SearchScore, UpdateSearchIndexData,
+    },
 };
-use opensearch::indices::IndicesGetParts;
+use eyre::{Context, bail};
 use opensearch::{
     DeleteByQueryParts, OpenSearch, SearchParts,
     http::{
         request::JsonBody,
         transport::{SingleNodeConnectionPool, TransportBuilder},
     },
-    indices::{IndicesCreateParts, IndicesDeleteParts},
+    indices::{IndicesCreateParts, IndicesDeleteParts, IndicesGetParts},
 };
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -40,9 +41,6 @@ use serde_json::json;
 use serde_with::skip_serializing_none;
 use uuid::Uuid;
 
-pub use error::{OpenSearchIndexFactoryError, OpenSearchSearchError};
-
-pub mod error;
 mod models;
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
@@ -82,10 +80,10 @@ pub enum OpenSearchAuthentication {
 }
 
 impl OpenSearchConfig {
-    pub fn from_env() -> Result<Self, OpenSearchIndexFactoryError> {
+    pub fn from_env() -> eyre::Result<Self> {
         let url = std::env::var("OPENSEARCH_URL")
             .or(std::env::var("DOCBOX_OPENSEARCH_URL"))
-            .map_err(|_| OpenSearchIndexFactoryError::MissingUrl)?;
+            .wrap_err("missing DOCBOX_OPENSEARCH_URL environment variable")?;
 
         let use_proxy = match std::env::var("DOCBOX_OPENSEARCH_USE_PROXY") {
             Ok(value) => match value.parse::<bool>() {
@@ -132,10 +130,7 @@ pub struct OpenSearchIndexFactory {
 }
 
 impl OpenSearchIndexFactory {
-    pub fn from_config(
-        aws_config: &SdkConfig,
-        config: OpenSearchConfig,
-    ) -> Result<Self, OpenSearchIndexFactoryError> {
+    pub fn from_config(aws_config: &SdkConfig, config: OpenSearchConfig) -> eyre::Result<Self> {
         let client = create_open_search(aws_config, config)?;
         Ok(Self { client })
     }
@@ -145,6 +140,20 @@ impl OpenSearchIndexFactory {
             client: self.client.clone(),
             search_index,
         }
+    }
+}
+
+impl SearchIndexFactory for OpenSearchIndexFactory {
+    fn create_search_index(&self, tenant: &Tenant) -> Box<dyn SearchIndex> {
+        let search_index = TenantSearchIndexName::from_tenant(tenant);
+        Box::new(OpenSearchIndex {
+            client: self.client.clone(),
+            search_index,
+        })
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SearchIndexFactory> {
+        Box::new(self.clone())
     }
 }
 
@@ -167,11 +176,12 @@ impl TenantSearchIndexName {
 pub fn create_open_search(
     aws_config: &SdkConfig,
     config: OpenSearchConfig,
-) -> Result<OpenSearch, OpenSearchIndexFactoryError> {
-    let url = reqwest::Url::parse(&config.url).map_err(|error| {
-        tracing::error!(?error, "failed to parse opensearch url");
-        OpenSearchIndexFactoryError::InvalidUrl
-    })?;
+) -> eyre::Result<OpenSearch> {
+    let url = reqwest::Url::parse(&config.url)
+        .inspect_err(|error| {
+            tracing::error!(?error, "failed to parse opensearch url");
+        })
+        .wrap_err("failed to parse opensearch url")?;
 
     let connection_pool = SingleNodeConnectionPool::new(url);
     let mut transport_builder = TransportBuilder::new(connection_pool);
@@ -187,29 +197,33 @@ pub fn create_open_search(
 
     match config.authentication {
         OpenSearchAuthentication::Aws => {
-            let credentials: opensearch::auth::Credentials =
-                aws_config.clone().try_into().map_err(|error| {
-                    tracing::error!(?error, "failed to create opensearch transport auth config");
-                    OpenSearchIndexFactoryError::CreateAuthConfig
-                })?;
+            let credentials: opensearch::auth::Credentials = aws_config
+                .clone()
+                .try_into()
+                .inspect_err(|error| {
+                    tracing::error!(?error, "failed to create opensearch transport auth config")
+                })
+                .wrap_err("failed to create opensearch auth config")?;
 
             transport_builder = transport_builder.auth(credentials).service_name("es");
         }
         OpenSearchAuthentication::None => {}
     };
 
-    let transport = transport_builder.build().map_err(|error| {
-        tracing::error!(?error, "failed to build opensearch transport");
-        OpenSearchIndexFactoryError::BuildTransport
-    })?;
+    let transport = transport_builder
+        .build()
+        .inspect_err(|error| tracing::error!(?error, "failed to build opensearch transport"))
+        .wrap_err("failed to build search transport")?;
 
     let open_search = OpenSearch::new(transport);
 
     Ok(open_search)
 }
 
+#[async_trait]
 impl SearchIndex for OpenSearchIndex {
-    async fn create_index(&self) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn create_index(&self) -> eyre::Result<()> {
         // Create index for files
         let response = self
             .client
@@ -286,17 +300,15 @@ impl SearchIndex for OpenSearchIndex {
             }))
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to create index");
-                OpenSearchSearchError::CreateIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to create index"))?;
 
         tracing::debug!("open search response {response:?}");
 
         Ok(())
     }
 
-    async fn index_exists(&self) -> Result<bool, SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn index_exists(&self) -> eyre::Result<bool> {
         // Delete index for files
         let response = self
             .client
@@ -304,24 +316,21 @@ impl SearchIndex for OpenSearchIndex {
             .get(IndicesGetParts::Index(&[&self.search_index.0]))
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to get index");
-                OpenSearchSearchError::GetIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to get index"))?;
 
         if response.status_code() == StatusCode::NOT_FOUND {
             return Ok(false);
         }
 
-        response.error_for_status_code().map_err(|error| {
-            tracing::error!(?error, "failed to get index");
-            OpenSearchSearchError::GetIndex
-        })?;
+        response
+            .error_for_status_code()
+            .inspect_err(|error| tracing::error!(?error, "failed to get index"))?;
 
         Ok(true)
     }
 
-    async fn delete_index(&self) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_index(&self) -> eyre::Result<()> {
         // Delete index for files
         let response = self
             .client
@@ -329,30 +338,27 @@ impl SearchIndex for OpenSearchIndex {
             .delete(IndicesDeleteParts::Index(&[&self.search_index.0]))
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete index");
-                OpenSearchSearchError::DeleteIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to delete index"))?;
 
         // Gracefully handle the index already not existing
         if response.status_code() == StatusCode::NOT_FOUND {
             return Ok(());
         }
 
-        response.error_for_status_code().map_err(|error| {
-            tracing::error!(?error, "failed to delete search index (response)");
-            OpenSearchSearchError::DeleteIndex
+        response.error_for_status_code().inspect_err(|error| {
+            tracing::error!(?error, "failed to delete search index (response)")
         })?;
 
         Ok(())
     }
 
+    #[tracing::instrument(skip(self))]
     async fn search_index_file(
         &self,
         scope: &DocumentBoxScopeRaw,
         file_id: docbox_database::models::file::FileId,
-        query: super::models::FileSearchRequest,
-    ) -> Result<FileSearchResults, SearchError> {
+        query: FileSearchRequest,
+    ) -> eyre::Result<FileSearchResults> {
         let offset = query.offset;
         let query = create_opensearch_file_query(query, scope, file_id);
 
@@ -366,22 +372,17 @@ impl SearchIndex for OpenSearchIndex {
             .body(query)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to search index file");
-                OpenSearchSearchError::SearchIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to search index file"))?;
 
-        let response: serde_json::Value = response.json().await.map_err(|error| {
-            tracing::error!(?error, "failed to get file search response");
-            OpenSearchSearchError::SearchIndex
-        })?;
+        let response: serde_json::Value = response
+            .json()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to get file search response"))?;
 
         tracing::debug!(%response, "search response");
 
-        let response: SearchResponse = serde_json::from_value(response).map_err(|error| {
-            tracing::error!(?error, "failed to parse file search response");
-            OpenSearchSearchError::SearchIndex
-        })?;
+        let response: SearchResponse = serde_json::from_value(response)
+            .inspect_err(|error| tracing::error!(?error, "failed to parse file search response"))?;
 
         let (total_hits, results) = response
             .hits
@@ -411,12 +412,13 @@ impl SearchIndex for OpenSearchIndex {
         })
     }
 
+    #[tracing::instrument(skip(self))]
     async fn search_index(
         &self,
         scope: &[DocumentBoxScopeRaw],
         query: SearchRequest,
         folder_children: Option<Vec<FolderId>>,
-    ) -> Result<SearchResults, SearchError> {
+    ) -> eyre::Result<SearchResults> {
         let query = create_opensearch_query(query, scope, folder_children);
         tracing::debug!(%query, "searching with query");
 
@@ -427,22 +429,17 @@ impl SearchIndex for OpenSearchIndex {
             .body(query)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to search index");
-                OpenSearchSearchError::SearchIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to search index"))?;
 
-        let response: serde_json::Value = response.json().await.map_err(|error| {
-            tracing::error!(?error, "failed to get search response");
-            OpenSearchSearchError::SearchIndex
-        })?;
+        let response: serde_json::Value = response
+            .json()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to get search response"))?;
 
         tracing::debug!(%response);
 
-        let response: SearchResponse = serde_json::from_value(response).map_err(|error| {
-            tracing::error!(?error, "failed to parse search response");
-            OpenSearchSearchError::SearchIndex
-        })?;
+        let response: SearchResponse = serde_json::from_value(response)
+            .inspect_err(|error| tracing::error!(?error, "failed to parse search response"))?;
         let total_hits = response.hits.total.value;
 
         const NAME_MATCH_KEYS: [&str; 2] = ["name_match_exact", "name_match_wildcard"];
@@ -496,7 +493,8 @@ impl SearchIndex for OpenSearchIndex {
         })
     }
 
-    async fn add_data(&self, data: Vec<SearchIndexData>) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn add_data(&self, data: Vec<SearchIndexData>) -> eyre::Result<()> {
         let mapped_data: Vec<JsonBody<BulkIndexEntry>> = data
             .into_iter()
             .flat_map(|data| {
@@ -526,29 +524,24 @@ impl SearchIndex for OpenSearchIndex {
             .body(mapped_data)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to bulk add data");
-                OpenSearchSearchError::AddData
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to bulk add data"))?;
         let status_code = result.status_code();
 
-        let response = result.text().await.map_err(|error| {
-            tracing::error!(?error, "failed to get bulk add response");
-            OpenSearchSearchError::AddData
-        })?;
+        let response = result
+            .text()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to get bulk add response"))?;
 
         if status_code.is_client_error() || status_code.is_server_error() {
             tracing::error!(?response, "bulk add error response");
-            return Err(OpenSearchSearchError::AddData.into());
+            bail!("failed to add data");
         }
+
         Ok(())
     }
 
-    async fn update_data(
-        &self,
-        item_id: Uuid,
-        data: UpdateSearchIndexData,
-    ) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn update_data(&self, item_id: Uuid, data: UpdateSearchIndexData) -> eyre::Result<()> {
         let data = OsUpdateSearchIndexData {
             folder_id: data.folder_id,
             name: data.name,
@@ -556,10 +549,10 @@ impl SearchIndex for OpenSearchIndex {
             pages: data.pages,
         };
 
-        let items = self.get_by_item_id(item_id).await.map_err(|error| {
-            tracing::error!(?error, "failed to find items to update");
-            OpenSearchSearchError::UpdateData
-        })?;
+        let items = self
+            .get_by_item_id(item_id)
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to find items to update"))?;
 
         // Nothing to update
         if items.is_empty() {
@@ -585,28 +578,26 @@ impl SearchIndex for OpenSearchIndex {
             .body(updates)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to update data (request)");
-                OpenSearchSearchError::UpdateData
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to update data (request)"))?;
 
         let status_code = result.status_code();
-        let response: serde_json::Value = result.json().await.map_err(|error| {
-            tracing::error!(?error, "failed to update data (response)");
-            OpenSearchSearchError::UpdateData
-        })?;
+        let response: serde_json::Value = result
+            .json()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to update data (response)"))?;
 
         tracing::debug!(?response, "search index update response");
 
         if status_code.is_client_error() || status_code.is_server_error() {
             tracing::error!(?response, "update data error response");
-            return Err(OpenSearchSearchError::UpdateData.into());
+            eyre::bail!("failed to update data");
         }
 
         Ok(())
     }
 
-    async fn delete_data(&self, item_id: Uuid) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_data(&self, item_id: Uuid) -> eyre::Result<()> {
         self.client
             .delete_by_query(DeleteByQueryParts::Index(&[&self.search_index.0]))
             .body(json!({
@@ -616,15 +607,13 @@ impl SearchIndex for OpenSearchIndex {
             }))
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete data");
-                OpenSearchSearchError::DeleteData
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to delete data"))?;
 
         Ok(())
     }
 
-    async fn delete_by_scope(&self, scope: DocumentBoxScopeRawRef<'_>) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_by_scope(&self, scope: DocumentBoxScopeRawRef<'_>) -> eyre::Result<()> {
         self.client
             .delete_by_query(DeleteByQueryParts::Index(&[&self.search_index.0]))
             .body(json!({
@@ -634,35 +623,43 @@ impl SearchIndex for OpenSearchIndex {
             }))
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete data by scope");
-                OpenSearchSearchError::DeleteData
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to delete data by scope"))?;
 
         Ok(())
     }
 
+    #[tracing::instrument(skip(self))]
     async fn get_pending_migrations(
         &self,
         _applied_names: Vec<String>,
-    ) -> Result<Vec<String>, SearchError> {
+    ) -> eyre::Result<Vec<String>> {
         Ok(Vec::new())
     }
 
-    async fn apply_migration(
+    #[tracing::instrument(skip(self))]
+    async fn internal_apply_migration(
         &self,
         _tenant: &Tenant,
         _root_t: &mut DbTransaction<'_>,
         _t: &mut DbTransaction<'_>,
         _name: &str,
-    ) -> Result<(), SearchError> {
+    ) -> eyre::Result<()> {
         Ok(())
+    }
+
+    async fn tests_refresh_and_wait(&self) -> eyre::Result<()> {
+        self.refresh_and_wait().await?;
+        Ok(())
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SearchIndex> {
+        Box::new(self.clone())
     }
 }
 
 impl OpenSearchIndex {
     /// Collect all records for the provided `item_id`
-    async fn get_by_item_id(&self, item_id: Uuid) -> Result<Vec<String>, OpenSearchSearchError> {
+    async fn get_by_item_id(&self, item_id: Uuid) -> eyre::Result<Vec<String>> {
         #[derive(Debug, Deserialize, Serialize)]
         struct Response {
             hits: Hits,
@@ -691,14 +688,10 @@ impl OpenSearchIndex {
             }))
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to get search item by id");
-                OpenSearchSearchError::SearchIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to get search item by id"))?;
 
-        let response: Response = response.json().await.map_err(|error| {
-            tracing::error!(?error, "failed to parse search item by id response");
-            OpenSearchSearchError::SearchIndex
+        let response: Response = response.json().await.inspect_err(|error| {
+            tracing::error!(?error, "failed to parse search item by id response")
         })?;
 
         Ok(response.hits.hits.into_iter().map(|hit| hit._id).collect())
@@ -706,7 +699,7 @@ impl OpenSearchIndex {
 
     /// For use within tests, performs a refresh on the search index so that
     /// indexed data is available immediately for test assertions
-    pub async fn refresh_and_wait(&self) -> Result<(), OpenSearchSearchError> {
+    pub async fn refresh_and_wait(&self) -> eyre::Result<()> {
         let response = self
             .client
             .indices()
@@ -715,15 +708,12 @@ impl OpenSearchIndex {
                 .0]))
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to search index file");
-                OpenSearchSearchError::SearchIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to search index file"))?;
 
-        let _response: serde_json::Value = response.json().await.map_err(|error| {
-            tracing::error!(?error, "failed to get file search response");
-            OpenSearchSearchError::SearchIndex
-        })?;
+        let _response: serde_json::Value = response
+            .json()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to get file search response"))?;
 
         Ok(())
     }

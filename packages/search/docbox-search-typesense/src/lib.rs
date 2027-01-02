@@ -1,18 +1,11 @@
 use crate::{
-    SearchError, SearchIndex,
+    api_key::ApiKeyProvider,
     models::{
-        DocumentPage, FileSearchRequest, FileSearchResults, FlattenedItemResult, PageResult,
-        SearchIndexData, SearchRequest, SearchResults, SearchScore, UpdateSearchIndexData,
-    },
-    typesense::{
-        api_key::ApiKeyProvider,
-        models::{
-            GenericSearchResponse, GroupedSearchResponse, SearchResponse, TypesenseDataEntry,
-            TypesenseDataEntryPageV1, TypesenseDataEntryRootV1, TypesenseDataEntryV1,
-            TypesenseEntry,
-        },
+        GenericSearchResponse, GroupedSearchResponse, SearchResponse, TypesenseDataEntry,
+        TypesenseDataEntryPageV1, TypesenseDataEntryRootV1, TypesenseDataEntryV1, TypesenseEntry,
     },
 };
+use async_trait::async_trait;
 use docbox_database::{
     DbTransaction,
     models::{
@@ -22,7 +15,15 @@ use docbox_database::{
         tenant::Tenant,
     },
 };
+use docbox_search::{
+    SearchIndex, SearchIndexFactory,
+    models::{
+        DocumentPage, FileSearchRequest, FileSearchResults, FlattenedItemResult, PageResult,
+        SearchIndexData, SearchRequest, SearchResults, SearchScore, UpdateSearchIndexData,
+    },
+};
 use docbox_secrets::SecretsManager;
+use eyre::{Context, ContextCompat};
 use itertools::Itertools;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -31,10 +32,8 @@ use std::{fmt::Debug, sync::Arc};
 use uuid::Uuid;
 
 pub use api_key::{TypesenseApiKey, TypesenseApiKeyProvider, TypesenseApiKeySecret};
-pub use error::{TypesenseIndexFactoryError, TypesenseSearchError};
 
 pub mod api_key;
-pub mod error;
 mod models;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -49,10 +48,10 @@ pub struct TypesenseSearchConfig {
 }
 
 impl TypesenseSearchConfig {
-    pub fn from_env() -> Result<Self, TypesenseIndexFactoryError> {
+    pub fn from_env() -> eyre::Result<Self> {
         let url = std::env::var("DOCBOX_TYPESENSE_URL")
             .or(std::env::var("TYPESENSE_URL"))
-            .map_err(|_| TypesenseIndexFactoryError::MissingUrl)?;
+            .wrap_err("missing DOCBOX_TYPESENSE_URL environment variable")?;
 
         let api_key = std::env::var("DOCBOX_TYPESENSE_API_KEY")
             .or(std::env::var("TYPESENSE_API_KEY"))
@@ -86,7 +85,7 @@ impl TypesenseIndexFactory {
     pub fn from_config(
         secrets: Box<dyn SecretsManager>,
         config: TypesenseSearchConfig,
-    ) -> Result<Self, TypesenseIndexFactoryError> {
+    ) -> eyre::Result<Self> {
         let api_key_provider = match (config.api_key, config.api_key_secret_name) {
             (Some(api_key), _) => {
                 tracing::debug!("using typesense api key");
@@ -96,16 +95,17 @@ impl TypesenseIndexFactory {
                 tracing::debug!("using secret manager controller typesense api key");
                 TypesenseApiKeyProvider::Secret(TypesenseApiKeySecret::new(secrets, secret_name))
             }
-            _ => return Err(TypesenseIndexFactoryError::MissingApiKey),
+            _ => {
+                eyre::bail!("must provide either api_key or api_key_secret_name for search config")
+            }
         };
 
         let client = reqwest::Client::builder()
             // Don't try and proxy through the proxy
             .no_proxy()
             .build()
-            .map_err(|error| {
-                tracing::error!(?error, " failed to create typesense http client");
-                TypesenseIndexFactoryError::CreateClient
+            .inspect_err(|error| {
+                tracing::error!(?error, " failed to create typesense http client")
             })?;
 
         let client_data = Arc::new(TypesenseClientData {
@@ -118,13 +118,20 @@ impl TypesenseIndexFactory {
             client_data,
         })
     }
+}
 
-    pub fn create_search_index(&self, index: String) -> TypesenseIndex {
-        TypesenseIndex {
+impl SearchIndexFactory for TypesenseIndexFactory {
+    fn create_search_index(&self, tenant: &Tenant) -> Box<dyn SearchIndex> {
+        let index = tenant.os_index_name.clone();
+        Box::new(TypesenseIndex {
             client: self.client.clone(),
             client_data: self.client_data.clone(),
             index,
-        }
+        })
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SearchIndexFactory> {
+        Box::new(self.clone())
     }
 }
 
@@ -143,8 +150,10 @@ fn escape_typesense_value(input: &str) -> String {
     format!("`{escaped}`")
 }
 
+#[async_trait]
 impl SearchIndex for TypesenseIndex {
-    async fn create_index(&self) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn create_index(&self) -> eyre::Result<()> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         let schema = json!({
@@ -179,20 +188,17 @@ impl SearchIndex for TypesenseIndex {
             .json(&schema)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to create search index (io)");
-                TypesenseSearchError::CreateIndex
-            })?
+            .inspect_err(|error| tracing::error!(?error, "failed to create search index (io)"))?
             .error_for_status()
-            .map_err(|error| {
-                tracing::error!(?error, "failed to create search index (response)");
-                TypesenseSearchError::CreateIndex
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to create search index (response)")
             })?;
 
         Ok(())
     }
 
-    async fn index_exists(&self) -> Result<bool, SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn index_exists(&self) -> eyre::Result<bool> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         let response = self
@@ -204,24 +210,21 @@ impl SearchIndex for TypesenseIndex {
             .header("x-typesense-api-key", api_key)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to get search index (io)");
-                TypesenseSearchError::GetIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to get search index (io)"))?;
 
         if response.status() == StatusCode::NOT_FOUND {
             return Ok(false);
         }
 
-        response.error_for_status().map_err(|error| {
-            tracing::error!(?error, "failed to get search index (response)");
-            TypesenseSearchError::GetIndex
+        response.error_for_status().inspect_err(|error| {
+            tracing::error!(?error, "failed to get search index (response)")
         })?;
 
         Ok(true)
     }
 
-    async fn delete_index(&self) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_index(&self) -> eyre::Result<()> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         let response = self
@@ -233,30 +236,27 @@ impl SearchIndex for TypesenseIndex {
             .header("x-typesense-api-key", api_key)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete search index (io)");
-                TypesenseSearchError::DeleteIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to delete search index (io)"))?;
 
         // Gracefully handle the index already not existing
         if response.status() == StatusCode::NOT_FOUND {
             return Ok(());
         }
 
-        response.error_for_status().map_err(|error| {
-            tracing::error!(?error, "failed to delete search index (response)");
-            TypesenseSearchError::DeleteIndex
+        response.error_for_status().inspect_err(|error| {
+            tracing::error!(?error, "failed to delete search index (response)")
         })?;
 
         Ok(())
     }
 
+    #[tracing::instrument(skip(self))]
     async fn search_index_file(
         &self,
         scope: &DocumentBoxScopeRaw,
         file_id: FileId,
         query: FileSearchRequest,
-    ) -> Result<FileSearchResults, SearchError> {
+    ) -> eyre::Result<FileSearchResults> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         let offset = query.offset.unwrap_or(0);
@@ -294,28 +294,26 @@ impl SearchIndex for TypesenseIndex {
             .json(&query_json)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to query typesense multi_search");
-                TypesenseSearchError::SearchIndex
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to query typesense multi_search")
             })?;
 
         if let Err(error) = response.error_for_status_ref() {
             let body = response.text().await;
             tracing::error!(?error, ?body, "failed to get search results");
-            return Err(TypesenseSearchError::SearchIndex.into());
+            eyre::bail!("failed to get search results")
         }
 
-        let search: SearchResponse<GenericSearchResponse> =
-            response.json().await.map_err(|error| {
-                tracing::error!(?error, "failed to parse search response JSON");
-                TypesenseSearchError::SearchIndex
-            })?;
+        let search: SearchResponse<GenericSearchResponse> = response
+            .json()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to parse search response JSON"))?;
 
         let search = search
             .results
             .into_iter()
             .next()
-            .ok_or(TypesenseSearchError::MissingSearchResult)?;
+            .wrap_err("missing search result")?;
 
         let total_hits = search.found;
         let results: Vec<PageResult> = search
@@ -344,12 +342,13 @@ impl SearchIndex for TypesenseIndex {
         })
     }
 
+    #[tracing::instrument(skip(self))]
     async fn search_index(
         &self,
         scopes: &[DocumentBoxScopeRaw],
         query: SearchRequest,
         folder_children: Option<Vec<FolderId>>,
-    ) -> Result<SearchResults, SearchError> {
+    ) -> eyre::Result<SearchResults> {
         let mut query_by = Vec::new();
 
         // Query file name
@@ -370,7 +369,8 @@ impl SearchIndex for TypesenseIndex {
         if query_by.is_empty() {
             // When specifying a query at least one field must be specified
             if !search_query.is_empty() && !filter_by.is_empty() {
-                return Err(TypesenseSearchError::MissingQueryBy.into());
+                // TODO: This needs to be user facing
+                eyre::bail!("must provide at least one filter target");
             }
 
             // For facet only queries the name is used as a dummy value
@@ -424,34 +424,31 @@ impl SearchIndex for TypesenseIndex {
             .json(&query_json)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to query typesense multi_search");
-                TypesenseSearchError::SearchIndex
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to query typesense multi_search")
             })?;
 
         if let Err(error) = response.error_for_status_ref() {
             let body = response.text().await;
             let query = serde_json::to_string(&query_json);
             tracing::error!(?error, ?body, ?query, "failed to get search results");
-            return Err(TypesenseSearchError::SearchIndex.into());
+
+            eyre::bail!("failed to get search results");
         }
 
-        let response: serde_json::Value = response.json().await.map_err(|error| {
-            tracing::error!(?error, "failed to parse search response JSON");
-            TypesenseSearchError::SearchIndex
-        })?;
+        let response: serde_json::Value = response
+            .json()
+            .await
+            .inspect_err(|error| tracing::error!(?error, "failed to parse search response JSON"))?;
         tracing::debug!(?response);
 
         let search: SearchResponse<GroupedSearchResponse> = serde_json::from_value(response)
-            .map_err(|error| {
-                tracing::error!(?error, "failed to parse search response JSON");
-                TypesenseSearchError::SearchIndex
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to parse search response JSON"))?;
         let search = search
             .results
             .into_iter()
             .next()
-            .ok_or(TypesenseSearchError::MissingSearchResult)?;
+            .wrap_err("missing search result")?;
 
         let total_hits = search.found;
 
@@ -528,7 +525,8 @@ impl SearchIndex for TypesenseIndex {
         })
     }
 
-    async fn add_data(&self, data: Vec<SearchIndexData>) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn add_data(&self, data: Vec<SearchIndexData>) -> eyre::Result<()> {
         let mut documents = Vec::new();
 
         for data in data {
@@ -564,11 +562,8 @@ impl SearchIndex for TypesenseIndex {
         Ok(())
     }
 
-    async fn update_data(
-        &self,
-        item_id: Uuid,
-        data: UpdateSearchIndexData,
-    ) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn update_data(&self, item_id: Uuid, data: UpdateSearchIndexData) -> eyre::Result<()> {
         // Update all the existing items so they have the current root data
         self.update_item_roots(item_id, &data).await?;
 
@@ -580,7 +575,7 @@ impl SearchIndex for TypesenseIndex {
             let root = self
                 .get_item_root(item_id)
                 .await?
-                .ok_or(TypesenseSearchError::MissingRootEntry)?;
+                .wrap_err("missing root entry")?;
 
             // Create an updated version of the root document to
             // use on the added pages
@@ -609,7 +604,8 @@ impl SearchIndex for TypesenseIndex {
         Ok(())
     }
 
-    async fn delete_data(&self, id: Uuid) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_data(&self, id: Uuid) -> eyre::Result<()> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         self.client
@@ -621,19 +617,14 @@ impl SearchIndex for TypesenseIndex {
             .query(&[("filter_by", format!(r#"item_id:="{id}""#))])
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete data (request)");
-                TypesenseSearchError::DeleteDocuments
-            })?
+            .inspect_err(|error| tracing::error!(?error, "failed to delete data (request)"))?
             .error_for_status()
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete data (response)");
-                TypesenseSearchError::DeleteDocuments
-            })?;
+            .inspect_err(|error| tracing::error!(?error, "failed to delete data (response)"))?;
         Ok(())
     }
 
-    async fn delete_by_scope(&self, scope: DocumentBoxScopeRawRef<'_>) -> Result<(), SearchError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_by_scope(&self, scope: DocumentBoxScopeRawRef<'_>) -> eyre::Result<()> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         self.client
@@ -645,49 +636,49 @@ impl SearchIndex for TypesenseIndex {
             .query(&[("filter_by", format!(r#"document_box:="{scope}""#))])
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete data by scope (request)");
-                TypesenseSearchError::DeleteDocuments
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to delete data by scope (request)")
             })?
             .error_for_status()
-            .map_err(|error| {
-                tracing::error!(?error, "failed to delete data by scope (response)");
-                TypesenseSearchError::DeleteDocuments
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to delete data by scope (response)")
             })?;
         Ok(())
     }
 
+    #[tracing::instrument(skip(self))]
     async fn get_pending_migrations(
         &self,
         _applied_names: Vec<String>,
-    ) -> Result<Vec<String>, SearchError> {
+    ) -> eyre::Result<Vec<String>> {
         Ok(Vec::new())
     }
 
-    async fn apply_migration(
+    #[tracing::instrument(skip(self))]
+    async fn internal_apply_migration(
         &self,
         _tenant: &Tenant,
         _root_t: &mut DbTransaction<'_>,
         _t: &mut DbTransaction<'_>,
         _name: &str,
-    ) -> Result<(), SearchError> {
+    ) -> eyre::Result<()> {
         Ok(())
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SearchIndex> {
+        Box::new(self.clone())
     }
 }
 
 impl TypesenseIndex {
     /// Bulk insert typesense documents
-    async fn bulk_add_documents(
-        &self,
-        entries: Vec<TypesenseEntry>,
-    ) -> Result<(), TypesenseSearchError> {
+    async fn bulk_add_documents(&self, entries: Vec<TypesenseEntry>) -> eyre::Result<()> {
         // Encode entries into newline delimitated encoded JSON strings
         let mut bulk_data = String::new();
         for document in entries {
-            let value = serde_json::to_string(&document).map_err(|error| {
-                tracing::error!(?error, "failed to serialize a document");
-                TypesenseSearchError::BulkAddDocuments
-            })?;
+            let value = serde_json::to_string(&document)
+                .inspect_err(|error| tracing::error!(?error, "failed to serialize a document"))
+                .wrap_err("failed to serialize a document")?;
             bulk_data.push_str(&value);
             bulk_data.push('\n');
         }
@@ -703,21 +694,21 @@ impl TypesenseIndex {
             .body(bulk_data)
             .send()
             .await
-            .map_err(|error| {
+            .inspect_err(|error| {
                 tracing::error!(?error, "failed to send import documents (request)");
-                TypesenseSearchError::BulkAddDocuments
-            })?
+            })
+            .wrap_err("failed to send import documents (request)")?
             .error_for_status()
-            .map_err(|error| {
-                tracing::error!(?error, "error status when importing documents (response)");
-                TypesenseSearchError::BulkAddDocuments
-            })?;
+            .inspect_err(|error| {
+                tracing::error!(?error, "error status when importing documents (response)")
+            })
+            .wrap_err("failed to send import documents (response")?;
 
         Ok(())
     }
 
     /// Deletes all "Page" item types for a specific `item_id`
-    async fn delete_item_pages(&self, item_id: Uuid) -> Result<(), TypesenseSearchError> {
+    async fn delete_item_pages(&self, item_id: Uuid) -> eyre::Result<()> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         self.client
@@ -732,14 +723,12 @@ impl TypesenseIndex {
             )])
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to send delete documents (request)");
-                TypesenseSearchError::DeleteDocuments
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to send delete documents (request)")
             })?
             .error_for_status()
-            .map_err(|error| {
-                tracing::error!(?error, "failed to send delete documents (response)");
-                TypesenseSearchError::DeleteDocuments
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to send delete documents (response)")
             })?;
 
         Ok(())
@@ -750,7 +739,7 @@ impl TypesenseIndex {
         &self,
         item_id: Uuid,
         update: &UpdateSearchIndexData,
-    ) -> Result<(), TypesenseSearchError> {
+    ) -> eyre::Result<()> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         let request = json!({
@@ -770,24 +759,19 @@ impl TypesenseIndex {
             .json(&request)
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to send update documents (request)");
-                TypesenseSearchError::UpdateDocument
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to send update documents (request)")
             })?
             .error_for_status()
-            .map_err(|error| {
-                tracing::error!(?error, "failed to send update documents (response)");
-                TypesenseSearchError::UpdateDocument
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to send update documents (response)")
             })?;
 
         Ok(())
     }
 
     /// Get the "root" item document for the provided `item_id`
-    async fn get_item_root(
-        &self,
-        item_id: Uuid,
-    ) -> Result<Option<TypesenseDataEntryRootV1>, TypesenseSearchError> {
+    async fn get_item_root(&self, item_id: Uuid) -> eyre::Result<Option<TypesenseDataEntryRootV1>> {
         let api_key = self.client_data.api_key_provider.get_api_key().await?;
 
         let response: GenericSearchResponse = self
@@ -806,20 +790,17 @@ impl TypesenseIndex {
             ])
             .send()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to query documents search (request)");
-                TypesenseSearchError::GetDocument
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to query documents search (request)")
             })?
             .error_for_status()
-            .map_err(|error| {
-                tracing::error!(?error, "failed to query documents search (response)");
-                TypesenseSearchError::GetDocument
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to query documents search (response)")
             })?
             .json()
             .await
-            .map_err(|error| {
-                tracing::error!(?error, "failed to query documents search (response json)");
-                TypesenseSearchError::GetDocument
+            .inspect_err(|error| {
+                tracing::error!(?error, "failed to query documents search (response json)")
             })?;
 
         let item = response

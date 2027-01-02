@@ -10,7 +10,7 @@ use docbox_database::{
         generated_file::GeneratedFile,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex};
+use docbox_search::SearchIndex;
 use docbox_storage::StorageBackend;
 use futures::{StreamExt, stream::FuturesUnordered};
 use thiserror::Error;
@@ -19,7 +19,7 @@ use thiserror::Error;
 pub enum DeleteFileError {
     /// Failed to delete the search index
     #[error("failed to delete tenant search index: {0}")]
-    DeleteIndex(SearchError),
+    DeleteIndex(eyre::Report),
 
     /// Database error
     #[error(transparent)]
@@ -49,7 +49,7 @@ pub enum DeleteFileError {
 pub async fn delete_file(
     db: &DbPool,
     storage: &dyn StorageBackend,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     file: File,
     scope: DocumentBoxScopeRaw,
