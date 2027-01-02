@@ -1,0 +1,42 @@
+[package]
+name = "docbox-factories"
+version = "0.1.0"
+edition = "2024"
+description = "Docbox factory backends"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# Database access
+docbox-database.workspace = true
+
+# Search access
+docbox-search.workspace = true
+docbox-search-database.workspace = true
+docbox-search-opensearch.workspace = true
+docbox-search-typesense.workspace = true
+
+# Secret management
+docbox-secrets.workspace = true
+docbox-secrets-aws.workspace = true
+docbox-secrets-memory.workspace = true
+
+# Storage access
+docbox-storage.workspace = true
+docbox-storage-s3.workspace = true
+
+# Serialization and JSON
+serde.workspace = true
+serde_json.workspace = true
+
+# AWS Config
+aws-config.workspace = true
+
+# Error handling
+eyre.workspace = true
+
+# Logging
+tracing.workspace = true

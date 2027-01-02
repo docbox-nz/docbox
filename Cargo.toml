@@ -4,6 +4,7 @@ members = [
   "packages/docbox",
   "packages/docbox-http",
   "packages/docbox-core",
+  "packages/docbox-factories",
   "packages/docbox-web-scraper",
   "packages/search/docbox-search",
   "packages/search/docbox-search-database",
@@ -35,6 +36,9 @@ license = "MIT"
 [workspace.dependencies]
 # Core business logic
 docbox-core = { version = "0.16.0", path = "packages/docbox-core" }
+
+# Factories for various backends
+docbox-factories = { version = "0.1.0", path = "packages/docbox-factories" }
 
 # Database access
 docbox-database = { version = "0.13.0", path = "packages/database/docbox-database" }

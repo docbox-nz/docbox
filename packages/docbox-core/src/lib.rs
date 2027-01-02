@@ -4,7 +4,6 @@
 pub mod aws;
 pub mod document_box;
 pub mod events;
-pub mod factories;
 pub mod files;
 pub mod folders;
 pub mod links;

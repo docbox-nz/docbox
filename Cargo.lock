@@ -2034,6 +2034,7 @@ dependencies = [
  "aws-sdk-cloudwatchlogs",
  "axum",
  "axum-server",
+ "docbox-factories",
  "docbox-http",
  "dotenvy",
  "eyre",
@@ -2063,15 +2064,9 @@ dependencies = [
  "docbox-processing",
  "docbox-processing-test-supports",
  "docbox-search",
- "docbox-search-database",
- "docbox-search-opensearch",
  "docbox-search-test-supports",
- "docbox-search-typesense",
  "docbox-secrets",
- "docbox-secrets-aws",
- "docbox-secrets-memory",
  "docbox-storage",
- "docbox-storage-s3",
  "docbox-storage-test-supports",
  "docbox-web-scraper",
  "eyre",
@@ -2134,6 +2129,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "docbox-factories"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "docbox-database",
+ "docbox-search",
+ "docbox-search-database",
+ "docbox-search-opensearch",
+ "docbox-search-typesense",
+ "docbox-secrets",
+ "docbox-secrets-aws",
+ "docbox-secrets-memory",
+ "docbox-storage",
+ "docbox-storage-s3",
+ "eyre",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "docbox-http"
 version = "0.10.0"
 dependencies = [
@@ -2165,6 +2181,7 @@ dependencies = [
  "aws-config",
  "docbox-core",
  "docbox-database-test-supports",
+ "docbox-factories",
  "docbox-management-interface",
  "docbox-management-test-supports",
  "docbox-processing-test-supports",

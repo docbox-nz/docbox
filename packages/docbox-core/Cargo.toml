@@ -15,21 +15,15 @@ docbox-database.workspace = true
 
 # Search access
 docbox-search.workspace = true
-docbox-search-database.workspace = true
-docbox-search-opensearch.workspace = true
-docbox-search-typesense.workspace = true
 
 # File processing
 docbox-processing.workspace = true
 
 # Secret management
 docbox-secrets.workspace = true
-docbox-secrets-aws.workspace = true
-docbox-secrets-memory.workspace = true
 
 # Storage access
 docbox-storage.workspace = true
-docbox-storage-s3.workspace = true
 
 # Web scraper access
 docbox-web-scraper.workspace = true

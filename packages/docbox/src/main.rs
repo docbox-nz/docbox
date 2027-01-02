@@ -8,16 +8,16 @@ use crate::{
 use aws_config::SdkConfig;
 use axum::{Extension, extract::DefaultBodyLimit};
 use axum_server::tls_rustls::RustlsConfig;
+use docbox_factories::{
+    search::{SearchIndexFactoryConfig, create_search_index_factory_from_config},
+    secrets::{SecretsManagerConfig, create_secrets_manager_from_config},
+    storage::{StorageLayerFactoryConfig, create_storage_backend_factory_from_config},
+};
 use docbox_http::{
     core::{
         aws::{SqsClient, aws_config},
         database::{DatabasePoolCache, DatabasePoolCacheConfig},
         events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
-        factories::{
-            search::{SearchIndexFactoryConfig, create_search_index_factory_from_config},
-            secrets::{SecretsManagerConfig, create_secrets_manager_from_config},
-            storage::{StorageLayerFactoryConfig, create_storage_backend_factory_from_config},
-        },
         links::resolve_website::{ResolveWebsiteConfig, ResolveWebsiteService},
         notifications::{
             AppNotificationQueue, NotificationConfig,

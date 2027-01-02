@@ -12,6 +12,8 @@ readme.workspace = true
 [dependencies]
 # Core business logic
 docbox-core.workspace = true
+# Factory backends
+docbox-factories.workspace = true
 
 # Serialization and JSON
 serde.workspace = true
