@@ -3,6 +3,7 @@ name = "docbox-storage-test-supports"
 version = "0.1.0"
 edition = "2024"
 description = "Docbox storage layer abstraction - testing supports"
+publish = false
 
 license.workspace = true
 authors.workspace = true
