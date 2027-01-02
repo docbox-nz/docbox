@@ -1,12 +1,12 @@
 use super::create_folder::CreateFolderError;
 use docbox_database::models::folder::{Folder, FolderId};
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex,
     models::{SearchIndexData, SearchIndexType},
 };
 
 pub async fn store_folder_index(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     folder: &Folder,
     folder_id: FolderId,
 ) -> Result<(), CreateFolderError> {

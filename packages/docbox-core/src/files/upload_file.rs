@@ -25,24 +25,22 @@ use docbox_processing::{
     ProcessingConfig, ProcessingError, ProcessingIndexMetadata, ProcessingLayer, QueuedUpload,
     process_file,
 };
-use docbox_search::{SearchError, TenantSearchIndex};
-use docbox_storage::{StorageLayer, StorageLayerError, UploadFileOptions};
+use docbox_search::SearchIndex;
+use docbox_storage::{Storage, UploadFileOptions};
 use mime::Mime;
 use std::ops::DerefMut;
 use thiserror::Error;
 use tracing::Instrument;
 use uuid::Uuid;
 
-/// Error messages from this are user-facing so any data included should ensure
-/// it does not expose any information that it should't
 #[derive(Debug, Error)]
 pub enum UploadFileError {
     /// Failed to create the search index
     #[error("failed to create file search index: {0}")]
-    CreateIndex(SearchError),
+    CreateIndex(eyre::Report),
 
     /// Failed to create the file database row
-    #[error("failed to create file entry")]
+    #[error("failed to create file entry: {0}")]
     CreateFile(DbErr),
 
     /// Failed to process the file
@@ -51,26 +49,26 @@ pub enum UploadFileError {
 
     /// Failed to upload generated file to storage layer
     #[error("failed to upload generated file to storage layer: {0}")]
-    UploadGeneratedFile(StorageLayerError),
+    UploadGeneratedFile(eyre::Report),
 
     /// Failed to create the generated file database row
-    #[error("failed to create generated file")]
+    #[error("failed to create generated file: {0}")]
     CreateGeneratedFile(DbErr),
 
     /// Failed to upload file to storage layer
     #[error("failed to upload file to storage layer: {0}")]
-    UploadFile(StorageLayerError),
+    UploadFile(eyre::Report),
 
     /// File uploads failed
-    #[error("failed to upload files")]
+    #[error("failed to upload files: {0:?}")]
     FailedFileUploads(Vec<UploadFileError>),
 
     /// Failed to begin the transaction
-    #[error("failed to perform operation (start)")]
+    #[error("failed to perform operation (start): {0}")]
     BeginTransaction(DbErr),
 
     /// Failed to commit the transaction
-    #[error("failed to perform operation (end)")]
+    #[error("failed to perform operation (end): {0}")]
     CommitTransaction(DbErr),
 }
 
@@ -130,8 +128,8 @@ pub struct UploadedFileData {
 
 pub async fn upload_file(
     db: &DbPool,
-    search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    search: &dyn SearchIndex,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
     events: &TenantEventPublisher,
     upload: UploadFile,
@@ -145,7 +143,11 @@ pub async fn upload_file(
             Ok(value) => value,
             Err(error) => {
                 tracing::error!(?error, "failed to complete inner file processing");
-                background_rollback_upload_file(search.clone(), storage.clone(), upload_state);
+                background_rollback_upload_file(
+                    search.boxed_clone(),
+                    storage.boxed_clone(),
+                    upload_state,
+                );
                 return Err(error);
             }
         };
@@ -164,14 +166,18 @@ pub async fn upload_file(
             }
 
             tracing::error!(?error, "failed to complete inner file processing");
-            background_rollback_upload_file(search.clone(), storage.clone(), upload_state);
+            background_rollback_upload_file(
+                search.boxed_clone(),
+                storage.boxed_clone(),
+                upload_state,
+            );
             return Err(error);
         }
     };
 
     if let Err(error) = db.commit().await {
         tracing::error!(?error, "failed to commit transaction");
-        background_rollback_upload_file(search.clone(), storage.clone(), upload_state);
+        background_rollback_upload_file(search.boxed_clone(), storage.boxed_clone(), upload_state);
         return Err(UploadFileError::CommitTransaction(error));
     }
 
@@ -221,8 +227,8 @@ pub struct PreparedUploadData {
 /// - Store file metadata in the search index
 /// - Upload the main file to S3 if not already performed
 async fn upload_file_inner(
-    search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    search: &dyn SearchIndex,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
     upload: UploadFile,
     upload_state: &mut UploadFileState,
@@ -426,7 +432,7 @@ fn make_file_record(
 /// to `storage_upload_keys` so that it can be rolled back if any errors
 /// occur
 pub async fn store_generated_files(
-    storage: &StorageLayer,
+    storage: &dyn Storage,
     file: &CreateFile,
     storage_upload_keys: &mut Vec<String>,
     queued_uploads: Vec<QueuedUpload>,
@@ -472,8 +478,8 @@ pub async fn store_generated_files(
 
 /// Performs a background rollback task on an uploaded file
 fn background_rollback_upload_file(
-    search: TenantSearchIndex,
-    storage: StorageLayer,
+    search: Box<dyn SearchIndex>,
+    storage: Box<dyn Storage>,
     upload_state: UploadFileState,
 ) {
     let span = tracing::Span::current();
@@ -481,7 +487,7 @@ fn background_rollback_upload_file(
     // Attempt to rollback any allocated resources in the background
     tokio::spawn(
         async move {
-            rollback_upload_file(&search, &storage, upload_state).await;
+            rollback_upload_file(search.as_ref(), storage.as_ref(), upload_state).await;
         }
         .instrument(span),
     );
@@ -490,8 +496,8 @@ fn background_rollback_upload_file(
 /// Performs the process of rolling back a file upload based
 /// on the current upload state
 async fn rollback_upload_file(
-    search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    search: &dyn SearchIndex,
+    storage: &dyn Storage,
     upload_state: UploadFileState,
 ) {
     // Revert upload S3 files

@@ -14,15 +14,15 @@ use docbox_database::{
 };
 use docbox_processing::ProcessingLayer;
 use docbox_search::SearchIndexFactory;
-use docbox_storage::StorageLayerFactory;
+use docbox_storage::StorageFactory;
 use std::sync::Arc;
 use tracing::Instrument;
 
 #[derive(Clone)]
 pub struct NotificationQueueData {
     pub db_cache: Arc<DatabasePoolCache>,
-    pub search: SearchIndexFactory,
-    pub storage: StorageLayerFactory,
+    pub search: Arc<dyn SearchIndexFactory>,
+    pub storage: Arc<dyn StorageFactory>,
     pub events: EventPublisherFactory,
     pub processing: ProcessingLayer,
 }
@@ -146,7 +146,7 @@ pub async fn handle_file_uploaded_tenant(
     let complete = CompletePresigned { task, folder };
 
     let search = data.search.create_search_index(&tenant);
-    let storage = data.storage.create_layer(tenant.storage_layer_options());
+    let storage = data.storage.create_storage(tenant.storage_layer_options());
     let events = data.events.create_event_publisher(&tenant);
 
     // Create task future that performs the file upload

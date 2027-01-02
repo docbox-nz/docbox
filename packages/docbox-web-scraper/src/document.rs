@@ -10,9 +10,12 @@ use tl::{HTMLTag, Parser};
 use url::Url;
 
 use crate::{
-    request::{RequestError, get_request},
+    request::{RequestError, get_request, response_text_limited},
     url_validation::UrlValidation,
 };
+
+const MAX_WEBSITE_METADATA_SIZE_BYTES: usize = 5 * 1024 * 1024;
+const MAX_ROBOTS_TXT_SIZE_BYTES: usize = 1024 * 1024;
 
 /// Metadata extracted from a website
 #[derive(Debug)]
@@ -51,9 +54,6 @@ struct WebsiteDocumentState {
 pub enum WebsiteMetadataError {
     #[error(transparent)]
     Request(#[from] RequestError),
-
-    #[error("failed to read response")]
-    ReadResponse(reqwest::Error),
 
     #[error(transparent)]
     Parse(WebsiteMetadataParseError),
@@ -95,11 +95,7 @@ pub async fn get_website_metadata<D: UrlValidation>(
     // Request page at URL
     let (response, _redirects) = get_request(validation, client, url).await?;
 
-    // Read response text
-    let text = response
-        .text()
-        .await
-        .map_err(WebsiteMetadataError::ReadResponse)?;
+    let text = response_text_limited(response, MAX_WEBSITE_METADATA_SIZE_BYTES).await?;
 
     parse_website_metadata(&text).map_err(WebsiteMetadataError::Parse)
 }
@@ -109,9 +105,6 @@ pub async fn get_website_metadata<D: UrlValidation>(
 pub enum RobotsTxtError {
     #[error(transparent)]
     Request(#[from] RequestError),
-
-    #[error("failed to read response")]
-    ReadResponse(reqwest::Error),
 }
 
 /// Attempts to read the robots.txt file for the website to determine if
@@ -131,11 +124,7 @@ pub async fn is_allowed_robots_txt<D: UrlValidation>(
     // Request page at URL
     let (response, _redirects) = get_request(validation, client, url).await?;
 
-    // Read response text
-    let robots_txt = response
-        .text()
-        .await
-        .map_err(RobotsTxtError::ReadResponse)?;
+    let robots_txt = response_text_limited(response, MAX_ROBOTS_TXT_SIZE_BYTES).await?;
 
     let mut matcher = robotstxt::DefaultMatcher::default();
     let is_allowed =

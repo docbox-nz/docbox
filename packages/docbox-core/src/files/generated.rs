@@ -7,7 +7,7 @@ use docbox_database::models::{
     generated_file::{CreateGeneratedFile, GeneratedFile, GeneratedFileId},
 };
 use docbox_processing::QueuedUpload;
-use docbox_storage::{StorageLayer, StorageLayerError, UploadFileOptions};
+use docbox_storage::{Storage, UploadFileOptions};
 use futures::{
     StreamExt,
     stream::{FuturesOrdered, FuturesUnordered},
@@ -20,11 +20,11 @@ pub enum GeneratedFileDeleteResult {
     Ok,
     /// Error path contains any files that were upload
     /// along with the error that occurred
-    Err(Vec<GeneratedFileId>, StorageLayerError),
+    Err(Vec<GeneratedFileId>, eyre::Report),
 }
 
 pub async fn delete_generated_files(
-    storage: &StorageLayer,
+    storage: &dyn Storage,
     files: &[GeneratedFile],
 ) -> GeneratedFileDeleteResult {
     let files_count = files.len();
@@ -99,9 +99,9 @@ pub fn make_create_generated_files(
 /// Triggers the file uploads returning a list of the [CreateGeneratedFile] structures
 /// to persist to the database
 pub async fn upload_generated_files(
-    storage: &StorageLayer,
+    storage: &dyn Storage,
     prepared: Vec<PreparedGeneratedFile>,
-) -> Vec<Result<CreateGeneratedFile, StorageLayerError>> {
+) -> Vec<eyre::Result<CreateGeneratedFile>> {
     prepared
         .into_iter()
         .map(|PreparedGeneratedFile { create, upload }| {

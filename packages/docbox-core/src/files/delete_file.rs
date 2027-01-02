@@ -10,8 +10,8 @@ use docbox_database::{
         generated_file::GeneratedFile,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex};
-use docbox_storage::{StorageLayer, StorageLayerError};
+use docbox_search::SearchIndex;
+use docbox_storage::Storage;
 use futures::{StreamExt, stream::FuturesUnordered};
 use thiserror::Error;
 
@@ -19,7 +19,7 @@ use thiserror::Error;
 pub enum DeleteFileError {
     /// Failed to delete the search index
     #[error("failed to delete tenant search index: {0}")]
-    DeleteIndex(SearchError),
+    DeleteIndex(eyre::Report),
 
     /// Database error
     #[error(transparent)]
@@ -27,11 +27,11 @@ pub enum DeleteFileError {
 
     /// Failed to remove file from storage
     #[error("failed to remove file from storage: {0}")]
-    DeleteFileStorage(StorageLayerError),
+    DeleteFileStorage(eyre::Report),
 
     /// Failed to remove generated file from storage
     #[error("failed to remove generated file from storage: {0}")]
-    DeleteGeneratedFileStorage(StorageLayerError),
+    DeleteGeneratedFileStorage(eyre::Report),
 }
 
 /// Deletes a file and all associated generated files.
@@ -48,8 +48,8 @@ pub enum DeleteFileError {
 /// in order to restore them on failure.
 pub async fn delete_file(
     db: &DbPool,
-    storage: &StorageLayer,
-    search: &TenantSearchIndex,
+    storage: &dyn Storage,
+    search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     file: File,
     scope: DocumentBoxScopeRaw,

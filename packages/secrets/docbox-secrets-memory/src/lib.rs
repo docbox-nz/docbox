@@ -1,0 +1,119 @@
+//! # Memory secret manager
+//!
+//! In-memory secret manager for use within tests and local development
+//! environments where a full secret manager is not needed
+//!
+//! ## Environment Variables
+//!
+//! * `DOCBOX_SECRET_MANAGER_MEMORY_DEFAULT` - Optional default secret value to provide when missing the secret
+//! * `DOCBOX_SECRET_MANAGER_MEMORY_SECRETS` - JSON encoded hashmap of available secrets
+
+use async_trait::async_trait;
+use docbox_secrets::{Secret, SecretsManager, SetSecretOutcome};
+use eyre::Context;
+use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, fmt::Debug, sync::Arc};
+use tokio::sync::RwLock;
+
+/// Secrets manager backed by memory
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct MemorySecretManagerConfig {
+    /// Collection of secrets to include
+    pub secrets: HashMap<String, String>,
+    /// Optional default secret
+    pub default: Option<String>,
+}
+
+impl MemorySecretManagerConfig {
+    /// Load a [MemorySecretManagerConfigError] from the current environment
+    pub fn from_env() -> eyre::Result<Self> {
+        let default = std::env::var("DOCBOX_SECRET_MANAGER_MEMORY_DEFAULT").ok();
+        let secrets = match std::env::var("DOCBOX_SECRET_MANAGER_MEMORY_SECRETS") {
+            Ok(secrets) => serde_json::from_str(&secrets)
+                .inspect_err(|error| {
+                    tracing::error!(?error, "failed to parse memory secrets");
+                })
+                .wrap_err("failed to parse DOCBOX_SECRET_MANAGER_MEMORY_SECRETS")?,
+            Err(_) => Default::default(),
+        };
+
+        Ok(Self { default, secrets })
+    }
+}
+
+impl Debug for MemorySecretManagerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MemorySecretManagerConfig").finish()
+    }
+}
+
+/// In-memory secret manager
+#[derive(Default, Clone)]
+pub struct MemorySecretManager {
+    inner: Arc<RwLock<MemorySecretManagerInner>>,
+}
+
+#[derive(Default)]
+struct MemorySecretManagerInner {
+    data: HashMap<String, Secret>,
+    default: Option<Secret>,
+}
+
+impl MemorySecretManager {
+    /// Create a new memory secret manager from the provided values
+    pub fn new(data: HashMap<String, Secret>, default: Option<Secret>) -> Self {
+        Self {
+            inner: Arc::new(RwLock::new(MemorySecretManagerInner { data, default })),
+        }
+    }
+}
+
+#[async_trait]
+impl SecretsManager for MemorySecretManager {
+    #[tracing::instrument(skip(self))]
+    async fn get_secret(&self, name: &str) -> eyre::Result<Option<Secret>> {
+        let inner = &*self.inner.read().await;
+
+        if let Some(value) = inner.data.get(name) {
+            return Ok(Some(value.clone()));
+        }
+
+        if let Some(value) = inner.default.as_ref() {
+            return Ok(Some(value.clone()));
+        }
+
+        Ok(None)
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn has_secret(&self, name: &str) -> eyre::Result<bool> {
+        let inner = &*self.inner.read().await;
+        Ok(inner.data.contains_key(name))
+    }
+
+    #[tracing::instrument(skip(self, value))]
+    async fn set_secret(&self, name: &str, value: &str) -> eyre::Result<SetSecretOutcome> {
+        let previous = self
+            .inner
+            .write()
+            .await
+            .data
+            .insert(name.to_string(), Secret::String(value.to_string()));
+        Ok(if previous.is_some() {
+            SetSecretOutcome::Updated
+        } else {
+            SetSecretOutcome::Created
+        })
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn delete_secret(&self, name: &str, _force: bool) -> eyre::Result<()> {
+        self.inner.write().await.data.remove(name);
+        Ok(())
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SecretsManager> {
+        Box::new(self.clone())
+    }
+}

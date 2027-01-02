@@ -260,7 +260,7 @@ pub enum HttpFileError {
     #[error("unsupported file type")]
     UnsupportedFileType,
 
-    #[error(transparent)]
+    #[error("file upload failed: {0}")]
     UploadFileError(UploadFileError),
 }
 
@@ -285,8 +285,43 @@ impl HttpError for HttpFileError {
                     | ProcessingError::GenerateThumbnail(_)
                     | ProcessingError::Email(_),
                 ) => StatusCode::UNPROCESSABLE_ENTITY,
+                UploadFileError::Processing(ProcessingError::Timeout) => {
+                    StatusCode::GATEWAY_TIMEOUT
+                }
 
                 _ => StatusCode::INTERNAL_SERVER_ERROR,
+            },
+        }
+    }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpFileError::UnknownFile => "unknown file".to_string(),
+            HttpFileError::UnknownTask => "unknown task".to_string(),
+            HttpFileError::FileTooLarge(requested, maximum) => format!(
+                "file size is larger than the maximum allowed size (requested: {requested}, maximum: {maximum})"
+            ),
+            HttpFileError::FileIdInUse => "fixed file id already in use".to_string(),
+            HttpFileError::InvalidMimeType => {
+                "request file mime content type is invalid".to_string()
+            }
+            HttpFileError::NoMatchingGenerated => "no matching generated file".to_string(),
+            HttpFileError::UnsupportedFileType => "unsupported file type".to_string(),
+            HttpFileError::UploadFileError(error) => match error {
+                UploadFileError::CreateIndex(_) => "failed to index uploaded file".to_string(),
+                UploadFileError::CreateFile(_) | UploadFileError::CreateGeneratedFile(_) => {
+                    "failed to save uploaded file".to_string()
+                }
+                UploadFileError::UploadGeneratedFile(_) | UploadFileError::UploadFile(_) => {
+                    "failed to store uploaded file".to_string()
+                }
+                UploadFileError::FailedFileUploads(_) => {
+                    "failed to upload generated files".to_string()
+                }
+                UploadFileError::BeginTransaction(_) | UploadFileError::CommitTransaction(_) => {
+                    "failed to save uploaded file".to_string()
+                }
+                UploadFileError::Processing(error) => error.safe_reason(),
             },
         }
     }

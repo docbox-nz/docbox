@@ -138,4 +138,13 @@ impl HttpError for HttpDocumentBoxError {
             HttpDocumentBoxError::UnknownDocumentBox => StatusCode::NOT_FOUND,
         }
     }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpDocumentBoxError::ScopeAlreadyExists => {
+                "document box with matching scope already exists".to_string()
+            }
+            HttpDocumentBoxError::UnknownDocumentBox => "unknown document box".to_string(),
+        }
+    }
 }

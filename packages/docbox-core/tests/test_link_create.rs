@@ -33,7 +33,7 @@ async fn test_create_link_success() {
 
     let link = safe_create_link(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateLinkData {
             folder: root,
@@ -59,11 +59,9 @@ async fn test_create_link_success() {
 
     // Ensure the name is correctly indexed and searchable
     {
-        let request = SearchRequest {
-            query: Some("Test Link".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Test Link".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -88,11 +86,9 @@ async fn test_create_link_success() {
 
     // Ensure the value is correctly indexed and searchable
     {
-        let request = SearchRequest {
-            query: Some("http://example.com".to_string()),
-            include_content: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("http://example.com".to_string());
+        request.include_content = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)

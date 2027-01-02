@@ -38,18 +38,24 @@ pub struct SqsNotificationQueueTask {
     tx: mpsc::Sender<NotificationQueueMessage>,
 }
 
-pub fn parse_bucket_message(value: &serde_json::Value) -> Option<(String, String)> {
-    let records = value.get("Records")?;
-    let record = records.get(0)?;
-
+fn parse_bucket_record_entry(record: &serde_json::Value) -> Option<(String, String)> {
     let s3 = record.get("s3")?;
     let bucket = s3.get("bucket")?;
     let object = s3.get("object")?;
 
     let bucket_name = bucket.get("name")?.as_str()?.to_string();
     let object_key = object.get("key")?.as_str()?.to_string();
-
     Some((bucket_name, object_key))
+}
+
+pub fn parse_bucket_message(value: &serde_json::Value) -> Option<Vec<(String, String)>> {
+    let records = value.get("Records")?.as_array()?;
+    Some(
+        records
+            .iter()
+            .filter_map(parse_bucket_record_entry)
+            .collect(),
+    )
 }
 
 async fn process_sqs_queue(task: SqsNotificationQueueTask) {
@@ -108,16 +114,18 @@ async fn process_sqs_queue(task: SqsNotificationQueueTask) {
 
             tracing::debug!(?parsed, "got message from sqs");
 
-            if let Some((bucket_name, object_key)) = parse_bucket_message(&parsed) {
-                tracing::debug!(?bucket_name, ?object_key, "got file upload message");
+            if let Some(entries) = parse_bucket_message(&parsed) {
+                for (bucket_name, object_key) in entries {
+                    tracing::debug!(?bucket_name, ?object_key, "got file upload message");
 
-                _ = task
-                    .tx
-                    .send(NotificationQueueMessage::FileCreated {
-                        bucket_name,
-                        object_key,
-                    })
-                    .await;
+                    _ = task
+                        .tx
+                        .send(NotificationQueueMessage::FileCreated {
+                            bucket_name,
+                            object_key,
+                        })
+                        .await;
+                }
             }
 
             if let Err(error) = task

@@ -29,7 +29,7 @@ use docbox_core::{
         AdminSearchRequest, AdminSearchResultResponse, AdminUsersResults, SearchResultItem,
         UsersRequest,
     },
-    storage::StorageLayerFactory,
+    storage::StorageFactory,
     tenant::tenant_cache::TenantCache,
 };
 use std::sync::Arc;
@@ -205,7 +205,7 @@ pub async fn search_tenant(
         }));
     }
 
-    let resolved = search_document_boxes_admin(&db, &search, req)
+    let resolved = search_document_boxes_admin(&db, search.as_ref(), req)
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to perform admin search");
@@ -264,8 +264,8 @@ pub async fn reprocess_octet_stream_files_tenant(
 ) -> HttpStatusResult {
     docbox_core::files::reprocess_octet_stream_files::reprocess_octet_stream_files(
         &db,
-        &search,
-        &storage,
+        search.as_ref(),
+        storage.as_ref(),
         &processing,
     )
     .await
@@ -300,12 +300,16 @@ pub async fn rebuild_search_index_tenant(
     TenantSearch(search): TenantSearch,
     TenantStorage(storage): TenantStorage,
 ) -> HttpStatusResult {
-    docbox_core::tenant::rebuild_tenant_index::rebuild_tenant_index(&db, &search, &storage)
-        .await
-        .map_err(|error| {
-            tracing::error!(?error, "failed to rebuilt tenant search index");
-            HttpCommonError::ServerError
-        })?;
+    docbox_core::tenant::rebuild_tenant_index::rebuild_tenant_index(
+        &db,
+        search.as_ref(),
+        storage.as_ref(),
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(?error, "failed to rebuilt tenant search index");
+        HttpCommonError::ServerError
+    })?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -368,7 +372,7 @@ pub async fn flush_tenant_cache(
 )]
 pub async fn http_purge_expired_presigned_tasks(
     Extension(db_cache): Extension<Arc<DatabasePoolCache>>,
-    Extension(storage_factory): Extension<StorageLayerFactory>,
+    Extension(storage_factory): Extension<Arc<dyn StorageFactory>>,
 ) -> HttpStatusResult {
     purge_expired_presigned_tasks(db_cache, storage_factory)
         .await

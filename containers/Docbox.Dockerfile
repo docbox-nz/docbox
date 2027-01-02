@@ -1,61 +1,28 @@
-#  Builder part
-FROM rust:1.100.1-slim-trixie AS builder
-
-# Add rust target and install deps
-RUN update-ca-certificates
-
+# Chef setup base layer
+FROM rust:1.100.1-slim-trixie AS chef
+RUN cargo install cargo-chef --locked
 WORKDIR /app
 
-# Dependency precachng
-COPY Cargo.toml .
-COPY Cargo.lock .
+# Planner layer to setup crates and dependencies
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
 
-# Copy crate cargo manifests
-COPY packages/docbox/Cargo.toml packages/docbox/Cargo.toml
-COPY packages/docbox-core/Cargo.toml packages/docbox-core/Cargo.toml
-COPY packages/docbox-database/Cargo.toml packages/docbox-database/Cargo.toml
-COPY packages/docbox-web-scraper/Cargo.toml packages/docbox-web-scraper/Cargo.toml
-COPY packages/docbox-search/Cargo.toml packages/docbox-search/Cargo.toml
-COPY packages/docbox-secrets/Cargo.toml packages/docbox-secrets/Cargo.toml
-COPY packages/docbox-storage/Cargo.toml packages/docbox-storage/Cargo.toml
-COPY packages/docbox-management/Cargo.toml packages/docbox-management/Cargo.toml
-COPY packages/docbox-processing/Cargo.toml packages/docbox-processing/Cargo.toml
-COPY packages/docbox-http/Cargo.toml packages/docbox-http/Cargo.toml
+# Builder layer to actually build all the dependencies
+FROM chef AS builder
+RUN update-ca-certificates
+COPY --from=planner /app/recipe.json recipe.json
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo chef cook --release --recipe-path recipe.json
 
-# Create empty entrypoints
-RUN mkdir packages/docbox/src && echo "fn main() {}" >packages/docbox/src/main.rs
-RUN mkdir packages/docbox-core/src && echo "//placeholder" >packages/docbox-core/src/lib.rs
-RUN mkdir packages/docbox-database/src && echo "//placeholder" >packages/docbox-database/src/lib.rs
-RUN mkdir packages/docbox-web-scraper/src && echo "//placeholder" >packages/docbox-web-scraper/src/lib.rs
-RUN mkdir packages/docbox-search/src && echo "//placeholder" >packages/docbox-search/src/lib.rs
-RUN mkdir packages/docbox-secrets/src && echo "//placeholder" >packages/docbox-secrets/src/lib.rs
-RUN mkdir packages/docbox-storage/src && echo "//placeholder" >packages/docbox-storage/src/lib.rs
-RUN mkdir packages/docbox-management/src && echo "//placeholder" >packages/docbox-management/src/lib.rs
-RUN mkdir packages/docbox-processing/src && echo "//placeholder" >packages/docbox-processing/src/lib.rs
-RUN mkdir packages/docbox-http/src && echo "//placeholder" >packages/docbox-http/src/lib.rs
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/app/target \
+    cargo build --release -p docbox && cp /app/target/release/docbox /docbox
 
-# Run a build to download dependencies
-RUN cargo build -p docbox --release
-
-COPY packages packages
-
-RUN touch packages/docbox/src/main.rs
-RUN touch packages/docbox-core/src/lib.rs
-RUN touch packages/docbox-database/src/lib.rs
-RUN touch packages/docbox-web-scraper/src/lib.rs
-RUN touch packages/docbox-search/src/lib.rs
-RUN touch packages/docbox-secrets/src/lib.rs
-RUN touch packages/docbox-storage/src/lib.rs
-RUN touch packages/docbox-management/src/lib.rs
-RUN touch packages/docbox-processing/src/lib.rs
-RUN touch packages/docbox-http/src/lib.rs
-
-RUN cargo build -p docbox --release
-
-# ----------------------------------------
-# Runner part
-# ----------------------------------------
-# Runner part
+# Runner layer
 FROM debian:trixie-slim AS runner
 
 # Set environment variables to avoid interaction during installation
@@ -64,10 +31,13 @@ ENV DEBIAN_FRONTEND=noninteractive
 WORKDIR /app
 
 # Install necessary tools
-RUN apt-get update && apt-get install -y poppler-utils && apt-get clean
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates poppler-utils \
+    && update-ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy the built binary
-COPY --from=builder /app/target/release/docbox ./
+COPY --from=builder /docbox ./
 
 EXPOSE 8080
 

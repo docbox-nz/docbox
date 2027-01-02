@@ -34,6 +34,7 @@ futures.workspace = true
 
 # Error handling
 thiserror.workspace = true
+eyre.workspace = true
 
 # Serialization and JSON
 serde.workspace = true
@@ -51,6 +52,7 @@ aws-sdk-sqs = { version = "1.125.0", default-features = false, features = [
 ] }
 
 bytes.workspace = true
+bytes-utils.workspace = true
 
 itertools.workspace = true
 

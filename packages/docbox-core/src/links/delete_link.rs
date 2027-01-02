@@ -6,7 +6,7 @@ use docbox_database::{
         link::Link,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex};
+use docbox_search::SearchIndex;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -14,13 +14,13 @@ pub enum DeleteLinkError {
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error(transparent)]
-    Search(SearchError),
+    Search(eyre::Report),
 }
 
 #[tracing::instrument(skip_all, fields(%scope, link_id = %link.id))]
 pub async fn delete_link(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     link: Link,
     scope: DocumentBoxScopeRaw,

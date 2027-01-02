@@ -10,10 +10,10 @@ use docbox_database::{
 };
 use docbox_processing::{office::is_pdf_compatible, pdf::split_pdf_text_pages};
 use docbox_search::{
-    SearchError, TenantSearchIndex,
+    SearchIndex,
     models::{DocumentPage, SearchIndexData, SearchIndexType},
 };
-use docbox_storage::{StorageLayer, StorageLayerError};
+use docbox_storage::Storage;
 use futures::{StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use std::{str::FromStr, string::FromUtf8Error};
 use thiserror::Error;
@@ -23,7 +23,7 @@ pub enum RebuildTenantIndexError {
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error(transparent)]
-    Search(#[from] SearchError),
+    Search(eyre::Report),
     #[error(transparent)]
     WriteIndexData(std::io::Error),
     #[error(transparent)]
@@ -34,8 +34,8 @@ pub enum RebuildTenantIndexError {
 /// data stored in the database and the content stored in S3
 pub async fn rebuild_tenant_index(
     db: &DbPool,
-    search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    search: &dyn SearchIndex,
+    storage: &dyn Storage,
 ) -> Result<(), RebuildTenantIndexError> {
     tracing::info!("started re-indexing tenant");
 
@@ -50,16 +50,18 @@ pub async fn rebuild_tenant_index(
             .map_err(RebuildTenantIndexError::WriteIndexData)?;
     }
 
-    apply_rebuilt_tenant_index(search, index_data).await?;
+    apply_rebuilt_tenant_index(search, index_data)
+        .await
+        .map_err(RebuildTenantIndexError::Search)?;
 
     Ok(())
 }
 
 /// Apply the rebuilt tenant index
 pub async fn apply_rebuilt_tenant_index(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     data: Vec<SearchIndexData>,
-) -> Result<(), SearchError> {
+) -> eyre::Result<()> {
     // Ensure the index exists
     _ = search.create_index().await;
 
@@ -79,7 +81,7 @@ pub async fn apply_rebuilt_tenant_index(
 /// Rebuild the entire tenant search index
 pub async fn recreate_search_index_data(
     db: &DbPool,
-    storage: &StorageLayer,
+    storage: &dyn Storage,
 ) -> DbResult<Vec<SearchIndexData>> {
     let links = create_links_index_data(db).await?;
     let folders = create_folders_index_data(db).await?;
@@ -191,7 +193,7 @@ pub async fn create_folders_index_data(db: &DbPool) -> DbResult<Vec<SearchIndexD
 
 pub async fn create_files_index_data(
     db: &DbPool,
-    storage: &StorageLayer,
+    storage: &dyn Storage,
 ) -> DbResult<Vec<SearchIndexData>> {
     let mut page_index = 0;
     let mut data = Vec::new();
@@ -301,7 +303,7 @@ pub enum PdfCompatibleRebuildError {
     Database(#[from] DbErr),
 
     #[error(transparent)]
-    Storage(#[from] StorageLayerError),
+    Storage(#[from] eyre::Report),
 
     #[error(transparent)]
     InvalidTextContent(#[from] FromUtf8Error),
@@ -310,7 +312,7 @@ pub enum PdfCompatibleRebuildError {
 /// Attempts to obtain the [DocumentPage] collection for a PDF compatible file
 pub async fn try_pdf_compatible_document_pages(
     db: &DbPool,
-    storage: &StorageLayer,
+    storage: &dyn Storage,
     scope: &DocumentBoxScopeRaw,
     file: &File,
 ) -> Result<Vec<DocumentPage>, PdfCompatibleRebuildError> {

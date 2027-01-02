@@ -34,7 +34,7 @@ async fn test_update_folder_name_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root,
@@ -48,7 +48,7 @@ async fn test_update_folder_name_success() {
     // Update the folder
     update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         folder.clone(),
         None,
@@ -76,11 +76,9 @@ async fn test_update_folder_name_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("Test Folder".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Test Folder".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -93,11 +91,9 @@ async fn test_update_folder_name_success() {
 
     // Ensure the new name is correctly indexed and searchable
     {
-        let request = SearchRequest {
-            query: Some("Other Name Which Should Never Match".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Other Name Which Should Never Match".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -143,7 +139,7 @@ async fn test_update_folder_folder_success() {
 
     let test_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -156,7 +152,7 @@ async fn test_update_folder_folder_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: test_folder.clone(),
@@ -171,7 +167,7 @@ async fn test_update_folder_folder_success() {
 
     let new_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -185,7 +181,7 @@ async fn test_update_folder_folder_success() {
     // Update the folder
     update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         folder.clone(),
         None,
@@ -210,10 +206,8 @@ async fn test_update_folder_folder_success() {
 
     // Ensure the folder is no longer apart of the old folder
     {
-        let request = SearchRequest {
-            folder_id: Some(test_folder.id),
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.folder_id = Some(test_folder.id);
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -226,10 +220,8 @@ async fn test_update_folder_folder_success() {
 
     // Ensure the folder is apart of the new folder
     {
-        let request = SearchRequest {
-            folder_id: Some(new_folder.id),
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.folder_id = Some(new_folder.id);
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -273,7 +265,7 @@ async fn test_update_folder_pinned_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -287,7 +279,7 @@ async fn test_update_folder_pinned_success() {
     // Update the folder
     update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         folder.clone(),
         None,
@@ -310,7 +302,7 @@ async fn test_update_folder_pinned_success() {
     // Update the folder
     update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         folder.clone(),
         None,
@@ -353,7 +345,7 @@ async fn test_update_folder_folder_unknown() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -369,7 +361,7 @@ async fn test_update_folder_folder_unknown() {
     // Update the folder
     let err = update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         folder.clone(),
         None,
@@ -410,7 +402,7 @@ async fn test_update_folder_folder_self() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -426,7 +418,7 @@ async fn test_update_folder_folder_self() {
     // Update the folder
     let err = update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         folder.clone(),
         None,
@@ -447,7 +439,7 @@ async fn test_update_folder_folder_self() {
     // Create a folder within the folder we are trying to move
     let child_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: folder.clone(),
@@ -461,7 +453,7 @@ async fn test_update_folder_folder_self() {
     // Try and move the folder into its child folder
     let err = update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         folder.clone(),
         None,
@@ -503,7 +495,7 @@ async fn test_update_folder_folder_root() {
     // Update the folder
     let err = update_folder(
         &db,
-        &search,
+        search.as_ref(),
         &"test".to_string(),
         root,
         None,

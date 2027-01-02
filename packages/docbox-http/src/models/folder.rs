@@ -80,7 +80,7 @@ pub enum HttpFolderError {
     UnknownFolder,
 
     /// Failed to create the folder
-    #[error(transparent)]
+    #[error("folder creation failed: {0}")]
     CreateError(CreateFolderError),
 
     #[error("unknown target folder")]
@@ -111,6 +111,21 @@ impl HttpError for HttpFolderError {
             HttpFolderError::CreateError(_) | HttpFolderError::CreateZipFile => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
+        }
+    }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpFolderError::UnknownFolder => "unknown folder".to_string(),
+            HttpFolderError::CreateError(CreateFolderError::Database(_))
+            | HttpFolderError::CreateError(CreateFolderError::CreateIndex(_)) => {
+                "failed to create folder".to_string()
+            }
+            HttpFolderError::UnknownTargetFolder => "unknown target folder".to_string(),
+            HttpFolderError::CannotDeleteRoot => "cannot delete root folder".to_string(),
+            HttpFolderError::CannotModifyRoot => "cannot modify root folder".to_string(),
+            HttpFolderError::CannotMoveIntoSelf => "cannot move a folder into itself".to_string(),
+            HttpFolderError::CreateZipFile => "failed to create zip file".to_string(),
         }
     }
 }

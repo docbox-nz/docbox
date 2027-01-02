@@ -33,7 +33,7 @@ async fn test_create_folder_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root,
@@ -57,11 +57,9 @@ async fn test_create_folder_success() {
 
     // Ensure the name is correctly indexed and searchable
     {
-        let request = SearchRequest {
-            query: Some("Test Folder".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Test Folder".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)

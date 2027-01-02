@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use aws_config::SdkConfig;
 use tracing_cloudwatch::CloudWatchWorkerGuard;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -31,10 +29,7 @@ impl LoggingGuards {
     }
 }
 
-pub fn init_logging(
-    aws_config: &SdkConfig,
-    config: LoggingConfig,
-) -> Result<LoggingGuards, Box<dyn Error>> {
+pub fn init_logging(aws_config: &SdkConfig, config: LoggingConfig) -> eyre::Result<LoggingGuards> {
     let mut guards = LoggingGuards::default();
 
     let filter_layer = filter_layer(config.format.allow_noisy);

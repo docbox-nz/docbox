@@ -10,7 +10,7 @@ use docbox_database::{
         user::UserId,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex, models::UpdateSearchIndexData};
+use docbox_search::{SearchIndex, models::UpdateSearchIndexData};
 use std::ops::DerefMut;
 use thiserror::Error;
 
@@ -26,7 +26,7 @@ pub enum UpdateFileError {
 
     /// Failed to update the search index
     #[error(transparent)]
-    SearchIndex(SearchError),
+    SearchIndex(eyre::Report),
 }
 
 pub struct UpdateFile {
@@ -42,7 +42,7 @@ pub struct UpdateFile {
 
 pub async fn update_file(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     scope: &DocumentBoxScopeRaw,
     file: File,
     user_id: Option<String>,

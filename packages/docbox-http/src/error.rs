@@ -16,7 +16,8 @@ pub type HttpResult<T> = Result<Json<T>, DynHttpError>;
 
 pub type HttpStatusResult = Result<StatusCode, DynHttpError>;
 
-/// Wrapper for dynamic error handling using [HttpError] types
+/// Wrapper for dynamic error handling using [HttpError] types. Formatting is
+/// diagnostic; HTTP responses serialize only the explicit safe reason.
 pub struct DynHttpError {
     /// The dynamic error cause
     inner: Box<dyn HttpError>,
@@ -37,6 +38,13 @@ impl Display for DynHttpError {
 }
 
 impl Error for DynHttpError {}
+
+impl DynHttpError {
+    /// Returns the explicitly configured client-facing reason without exposing diagnostic details.
+    pub fn safe_reason(&self) -> String {
+        self.inner.reason()
+    }
+}
 
 /// Handles converting the error into a response (Also logs the error before conversion)
 impl IntoResponse for DynHttpError {
@@ -60,9 +68,7 @@ pub trait HttpError: Error + Send + Sync + 'static {
     }
 
     /// Provides the reason message to use in the error response
-    fn reason(&self) -> String {
-        self.to_string()
-    }
+    fn reason(&self) -> String;
 
     /// Provides the full type name for the actual error type thats been
     /// erased by dynamic typing (For better error source clarity)
@@ -87,11 +93,19 @@ impl HttpError for axum::http::Error {
     fn status(&self) -> StatusCode {
         StatusCode::INTERNAL_SERVER_ERROR
     }
+
+    fn reason(&self) -> String {
+        "internal server error".to_string()
+    }
 }
 
 impl HttpError for InvalidHeaderValue {
     fn status(&self) -> StatusCode {
         StatusCode::INTERNAL_SERVER_ERROR
+    }
+
+    fn reason(&self) -> String {
+        "internal server error".to_string()
     }
 }
 
@@ -115,6 +129,13 @@ impl HttpError for HttpCommonError {
         match self {
             HttpCommonError::ServerError => StatusCode::INTERNAL_SERVER_ERROR,
             HttpCommonError::Unsupported => StatusCode::NOT_IMPLEMENTED,
+        }
+    }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpCommonError::ServerError => "internal server error".to_string(),
+            HttpCommonError::Unsupported => "unsupported endpoint".to_string(),
         }
     }
 }

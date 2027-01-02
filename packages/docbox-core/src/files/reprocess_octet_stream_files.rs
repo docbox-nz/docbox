@@ -26,8 +26,8 @@ use docbox_processing::{
     DEFAULT_PROCESS_TIMEOUT, ProcessingError, ProcessingIndexMetadata, ProcessingLayer,
     process_file,
 };
-use docbox_search::TenantSearchIndex;
-use docbox_storage::{StorageLayer, StorageLayerError};
+use docbox_search::SearchIndex;
+use docbox_storage::Storage;
 use futures::{StreamExt, future::BoxFuture};
 use mime::Mime;
 use std::{ops::DerefMut, time::Duration};
@@ -37,8 +37,8 @@ use tracing::Instrument;
 
 pub async fn reprocess_octet_stream_files(
     db: &DbPool,
-    search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    search: &dyn SearchIndex,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
 ) -> DbResult<()> {
     _ = search.create_index().await;
@@ -66,8 +66,8 @@ pub async fn reprocess_octet_stream_files(
     _ = futures::stream::iter(processing_files)
         .map(|(file, mime)| -> BoxFuture<'static, ()> {
             let db = db.clone();
-            let search = search.clone();
-            let storage = storage.clone();
+            let search = search.boxed_clone();
+            let storage = storage.boxed_clone();
             let processing = processing.clone();
             let span = span.clone();
 
@@ -142,7 +142,7 @@ pub enum ProcessFileError {
     CommitTransaction,
 
     #[error(transparent)]
-    Storage(#[from] StorageLayerError),
+    Storage(#[from] eyre::Report),
 
     #[error(transparent)]
     Process(#[from] ProcessingError),
@@ -163,8 +163,8 @@ pub enum ProcessFileError {
 /// TODO: Handle rollback for failure
 pub async fn perform_process_file(
     db: DbPool,
-    storage: StorageLayer,
-    search: TenantSearchIndex,
+    storage: Box<dyn Storage>,
+    search: Box<dyn SearchIndex>,
     processing: ProcessingLayer,
     mut file: FileWithScope,
     mime: Mime,
@@ -230,7 +230,7 @@ pub async fn perform_process_file(
 
         tracing::debug!("uploading generated files");
         let prepared_files = store_generated_files(
-            &storage,
+            storage.as_ref(),
             &created_file,
             &mut s3_upload_keys,
             processing_output.upload_queue,
@@ -241,7 +241,7 @@ pub async fn perform_process_file(
 
     // Index the file in the search index
     tracing::debug!("indexing file contents");
-    store_file_index(&search, &created_file, &file.scope, index_metadata).await?;
+    store_file_index(search.as_ref(), &created_file, &file.scope, index_metadata).await?;
 
     // Start a database transaction
     let mut db = db.begin().await.map_err(|error| {

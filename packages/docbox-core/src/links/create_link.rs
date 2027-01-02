@@ -11,7 +11,7 @@ use docbox_database::{
         user::UserId,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex};
+use docbox_search::SearchIndex;
 use std::ops::DerefMut;
 use thiserror::Error;
 use uuid::Uuid;
@@ -24,7 +24,7 @@ pub enum CreateLinkError {
 
     /// Failed to create the search index
     #[error("failed to create link search index: {0}")]
-    CreateIndex(SearchError),
+    CreateIndex(eyre::Report),
 }
 
 /// State structure to keep track of resources created
@@ -53,12 +53,12 @@ pub struct CreateLinkData {
 /// occurs the changes will be properly rolled back
 pub async fn safe_create_link(
     db: &DbPool,
-    search: TenantSearchIndex,
+    search: Box<dyn SearchIndex>,
     events: &TenantEventPublisher,
     create: CreateLinkData,
 ) -> Result<Link, CreateLinkError> {
     let mut create_state = CreateLinkState::default();
-    create_link(db, &search, events, create, &mut create_state)
+    create_link(db, search.as_ref(), events, create, &mut create_state)
         .await
         .inspect_err(|_| {
             // Attempt to rollback any allocated resources in the background
@@ -68,7 +68,7 @@ pub async fn safe_create_link(
 
 async fn create_link(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     create: CreateLinkData,
     create_state: &mut CreateLinkState,
@@ -110,7 +110,7 @@ async fn create_link(
     Ok(link)
 }
 
-async fn rollback_create_link(search: TenantSearchIndex, create_state: CreateLinkState) {
+async fn rollback_create_link(search: Box<dyn SearchIndex>, create_state: CreateLinkState) {
     // Revert file index data
     for id in create_state.search_index_files {
         if let Err(error) = search.delete_data(id).await {

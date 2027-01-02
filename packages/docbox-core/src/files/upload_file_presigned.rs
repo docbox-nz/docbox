@@ -19,8 +19,8 @@ use docbox_database::{
     },
 };
 use docbox_processing::{ProcessingConfig, ProcessingError, ProcessingLayer};
-use docbox_search::TenantSearchIndex;
-use docbox_storage::{StorageLayer, StorageLayerError};
+use docbox_search::SearchIndex;
+use docbox_storage::Storage;
 use mime::Mime;
 use serde::Serialize;
 use std::{collections::HashMap, str::FromStr};
@@ -43,7 +43,7 @@ pub enum PresignedUploadError {
 
     /// Error loading the file the storage layer
     #[error("failed to load file from storage")]
-    LoadFile(StorageLayerError),
+    LoadFile(eyre::Report),
 
     /// Stored file metadata mime type was invalid
     #[error("file had an invalid mime type")]
@@ -60,6 +60,21 @@ pub enum PresignedUploadError {
     /// Failed to update the task status
     #[error("failed to update task status")]
     UpdateTaskStatus(DbErr),
+}
+
+impl PresignedUploadError {
+    fn safe_reason(&self) -> String {
+        match self {
+            Self::UploadFile(UploadFileError::Processing(error)) | Self::Processing(error) => {
+                error.safe_reason()
+            }
+            Self::LoadFile(_) => "unable to read the uploaded file from storage".to_string(),
+            Self::InvalidMimeType(_) => "the uploaded file has an invalid media type".to_string(),
+            Self::CreateFile(_) => "unable to save the uploaded file".to_string(),
+            Self::UpdateTaskStatus(_) => "unable to update the upload status".to_string(),
+            Self::UploadFile(_) => "failed to complete upload".to_string(),
+        }
+    }
 }
 
 pub struct CreatePresigned {
@@ -103,7 +118,7 @@ pub enum CreatePresignedUploadError {
 /// Create a new presigned file upload request
 pub async fn create_presigned_upload(
     db: &DbPool,
-    storage: &StorageLayer,
+    storage: &dyn Storage,
     create: CreatePresigned,
 ) -> Result<PresignedUploadOutcome, CreatePresignedUploadError> {
     let file_key = create_file_key(
@@ -156,12 +171,9 @@ pub async fn create_presigned_upload(
 
     Ok(PresignedUploadOutcome {
         task_id: task.id,
-        method: signed_request.method().to_string(),
-        uri: signed_request.uri().to_string(),
-        headers: signed_request
-            .headers()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect(),
+        method: signed_request.method,
+        uri: signed_request.uri,
+        headers: signed_request.headers,
     })
 }
 
@@ -174,16 +186,16 @@ pub struct CompletePresigned {
 /// properly cleaned up
 pub async fn safe_complete_presigned(
     db_pool: DbPool,
-    search: TenantSearchIndex,
-    storage: StorageLayer,
+    search: Box<dyn SearchIndex>,
+    storage: Box<dyn Storage>,
     events: TenantEventPublisher,
     processing: ProcessingLayer,
     mut complete: CompletePresigned,
 ) -> Result<(), PresignedUploadError> {
     match complete_presigned(
         &db_pool,
-        &search,
-        &storage,
+        search.as_ref(),
+        storage.as_ref(),
         &processing,
         &events,
         &mut complete,
@@ -205,7 +217,7 @@ pub async fn safe_complete_presigned(
         Err(error) => {
             tracing::error!(?error, "failed to complete presigned upload");
             let status = PresignedTaskStatus::Failed {
-                error: error.to_string(),
+                error: error.safe_reason(),
             };
 
             if let Err(error) = complete.task.set_status(&db_pool, status).await {
@@ -221,8 +233,8 @@ pub async fn safe_complete_presigned(
 /// Completes a presigned file upload
 pub async fn complete_presigned(
     db: &DbPool,
-    search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    search: &dyn SearchIndex,
+    storage: &dyn Storage,
     processing: &ProcessingLayer,
     events: &TenantEventPublisher,
     complete: &mut CompletePresigned,

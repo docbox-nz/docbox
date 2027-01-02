@@ -9,8 +9,8 @@ use docbox_database::{
         folder::Folder,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex};
-use docbox_storage::StorageLayer;
+use docbox_search::SearchIndex;
+use docbox_storage::Storage;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -23,7 +23,7 @@ pub enum DeleteDocumentBoxError {
     UnknownScope,
 
     #[error(transparent)]
-    DeleteSearchData(SearchError),
+    DeleteSearchData(eyre::Report),
 
     #[error("failed to delete root folder")]
     FailedToDeleteRoot(DeleteFolderError),
@@ -32,8 +32,8 @@ pub enum DeleteDocumentBoxError {
 #[tracing::instrument(skip_all, fields(scope))]
 pub async fn delete_document_box(
     db: &DbPool,
-    search: &TenantSearchIndex,
-    storage: &StorageLayer,
+    search: &dyn SearchIndex,
+    storage: &dyn Storage,
     events: &TenantEventPublisher,
     scope: DocumentBoxScopeRawRef<'_>,
 ) -> Result<(), DeleteDocumentBoxError> {

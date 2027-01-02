@@ -1,0 +1,36 @@
+[package]
+name = "docbox-storage"
+version = "1.0.0"
+edition = "2024"
+description = "Docbox storage layer abstraction"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+# Futures helpers
+futures.workspace = true
+async-trait.workspace = true
+
+# Error handling
+eyre.workspace = true
+
+# Serialization
+serde.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Bytes
+bytes.workspace = true
+bytes-utils.workspace = true
+
+# Date time
+chrono.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+reqwest.workspace = true
+docbox-storage-test-supports.workspace = true

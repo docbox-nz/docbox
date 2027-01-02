@@ -41,7 +41,7 @@ async fn test_delete_folder_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root,
@@ -62,7 +62,7 @@ async fn test_delete_folder_success() {
     let folder_id = folder.id;
 
     // Delete the folder
-    delete_folder(&db, &storage, &search, &events, folder)
+    delete_folder(&db, storage.as_ref(), search.as_ref(), &events, folder)
         .await
         .unwrap();
 
@@ -84,11 +84,9 @@ async fn test_delete_folder_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("Test Folder".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Test Folder".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -128,7 +126,7 @@ async fn test_delete_folder_children_success() {
 
     let folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root,
@@ -144,7 +142,7 @@ async fn test_delete_folder_children_success() {
 
     let sub_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: folder.clone(),
@@ -160,7 +158,7 @@ async fn test_delete_folder_children_success() {
 
     let sub_folder_2 = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: folder.clone(),
@@ -176,7 +174,7 @@ async fn test_delete_folder_children_success() {
 
     let sub_folder_3 = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: sub_folder_2.clone(),
@@ -193,7 +191,7 @@ async fn test_delete_folder_children_success() {
     let folder_id = folder.id;
 
     // Delete the folder
-    delete_folder(&db, &storage, &search, &events, folder)
+    delete_folder(&db, storage.as_ref(), search.as_ref(), &events, folder)
         .await
         .unwrap();
 
@@ -236,11 +234,9 @@ async fn test_delete_folder_children_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("Sub Folder".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Sub Folder".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(&["test".to_string()], request, None)
@@ -289,7 +285,7 @@ async fn test_delete_unknown_folder() {
     };
 
     // Delete the folder
-    delete_folder(&db, &storage, &search, &events, fake_folder)
+    delete_folder(&db, storage.as_ref(), search.as_ref(), &events, fake_folder)
         .await
         .unwrap();
 

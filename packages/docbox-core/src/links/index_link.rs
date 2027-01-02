@@ -1,13 +1,13 @@
 use docbox_database::models::{document_box::DocumentBoxScopeRaw, link::Link};
 use docbox_search::{
-    TenantSearchIndex,
+    SearchIndex,
     models::{SearchIndexData, SearchIndexType},
 };
 
 use super::create_link::CreateLinkError;
 
 pub async fn store_link_index(
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     link: &Link,
     scope: &DocumentBoxScopeRaw,
 ) -> Result<(), CreateLinkError> {

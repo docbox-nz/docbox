@@ -260,7 +260,12 @@ pub async fn update(
     };
 
     docbox_core::folders::update_folder::update_folder(
-        &db, &search, &scope, folder, user_id, update,
+        &db,
+        search.as_ref(),
+        &scope,
+        folder,
+        user_id,
+        update,
     )
     .await
     .map_err(|error| match error {
@@ -319,7 +324,7 @@ pub async fn delete(
         return Err(HttpFolderError::CannotDeleteRoot.into());
     }
 
-    delete_folder(&db, &storage, &search, &events, folder)
+    delete_folder(&db, storage.as_ref(), search.as_ref(), &events, folder)
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to delete folder");
@@ -379,7 +384,7 @@ pub async fn create_zip(
         db.clone(),
         scope.clone(),
         async move {
-            let result = create_folder_zip(&db, &storage, &folder, options)
+            let result = create_folder_zip(&db, storage.as_ref(), &folder, options)
                 .await
                 .map_err(|error| {
                     tracing::error!(?error, "failed to upload file");

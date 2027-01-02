@@ -8,6 +8,11 @@ use crate::{
 use aws_config::SdkConfig;
 use axum::{Extension, extract::DefaultBodyLimit};
 use axum_server::tls_rustls::RustlsConfig;
+use docbox_factories::{
+    search::{SearchIndexFactoryConfig, create_search_index_factory_from_config},
+    secrets::{SecretsManagerConfig, create_secrets_manager_from_config},
+    storage::{StorageLayerFactoryConfig, create_storage_backend_factory_from_config},
+};
 use docbox_http::{
     core::{
         aws::{SqsClient, aws_config},
@@ -22,9 +27,8 @@ use docbox_http::{
             ProcessingLayer, ProcessingLayerConfig,
             office::{OfficeConverter, OfficeConverterConfig, OfficeProcessingLayer},
         },
-        search::{SearchIndexFactory, SearchIndexFactoryConfig},
-        secrets::{SecretManager, SecretsManagerConfig},
-        storage::{StorageLayerFactory, StorageLayerFactoryConfig},
+        search::SearchIndexFactory,
+        storage::StorageFactory,
         tenant::tenant_cache::TenantCache,
         web_scraper::{WebsiteMetaService, WebsiteMetaServiceConfig},
     },
@@ -34,7 +38,6 @@ use docbox_http::{
 };
 use logging::init_logging;
 use std::{
-    error::Error,
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     sync::Arc,
 };
@@ -55,7 +58,7 @@ const DEFAULT_SERVER_ADDRESS_HTTP: SocketAddr =
 const DEFAULT_SERVER_ADDRESS_HTTPS: SocketAddr =
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 8443));
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> eyre::Result<()> {
     _ = dotenvy::dotenv();
 
     tokio::runtime::Builder::new_multi_thread()
@@ -80,11 +83,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
 }
 
-async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
+async fn server(aws_config: SdkConfig) -> eyre::Result<()> {
+    const DEFAULT_MAX_FILE_SIZE_BYTES: i32 = 100 * 1000 * 1024;
+
     let max_file_size_bytes = match std::env::var("DOCBOX_MAX_FILE_SIZE_BYTES") {
-        Ok(value) => value.parse::<i32>()?,
+        Ok(value) => {
+            let size = value.parse::<i32>()?;
+            eyre::ensure!(
+                (1..=DEFAULT_MAX_FILE_SIZE_BYTES).contains(&size),
+                "DOCBOX_MAX_FILE_SIZE_BYTES must be between 1 and {DEFAULT_MAX_FILE_SIZE_BYTES}"
+            );
+            size
+        }
         // Default max file size in bytes (100MB)
-        Err(_) => 100 * 1000 * 1024,
+        Err(std::env::VarError::NotPresent) => DEFAULT_MAX_FILE_SIZE_BYTES,
+        Err(error) => return Err(error.into()),
     };
 
     // Create website scraping service
@@ -99,7 +112,7 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
 
     // Create secrets manager
     let secrets_config = SecretsManagerConfig::from_env()?;
-    let secrets = SecretManager::from_config(&aws_config, secrets_config);
+    let secrets = create_secrets_manager_from_config(&aws_config, secrets_config);
 
     // Load database credentials
     let db_pool_config = DatabasePoolCacheConfig::from_env()?;
@@ -111,7 +124,7 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
     let db_cache = Arc::new(DatabasePoolCache::from_config(
         aws_config.clone(),
         db_pool_config,
-        secrets.clone(),
+        secrets.boxed_clone(),
     ));
 
     // Create the SQS client
@@ -124,16 +137,24 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
 
     // Setup search index factory
     let search_config = SearchIndexFactoryConfig::from_env()?;
-    let search_index_factory =
-        SearchIndexFactory::from_config(&aws_config, secrets, db_cache.clone(), search_config)?;
+    let search_index_factory: Arc<dyn SearchIndexFactory> =
+        Arc::from(create_search_index_factory_from_config(
+            &aws_config,
+            secrets,
+            db_cache.clone(),
+            search_config,
+        )?);
 
     // Setup storage factory
     let storage_factory_config = StorageLayerFactoryConfig::from_env()?;
-    let storage_factory = StorageLayerFactory::from_config(&aws_config, storage_factory_config);
+    let storage_factory: Arc<dyn StorageFactory> = Arc::from(
+        create_storage_backend_factory_from_config(&aws_config, storage_factory_config),
+    );
 
     // Create the converter
     let converter_config = OfficeConverterConfig::from_env()?;
-    let converter = OfficeConverter::from_config(&aws_config, &storage_factory, converter_config)?;
+    let converter =
+        OfficeConverter::from_config(&aws_config, storage_factory.as_ref(), converter_config)?;
 
     // Load the config for the processing layer
     let processing_layer_config = ProcessingLayerConfig::from_env()?;

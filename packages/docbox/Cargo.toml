@@ -14,6 +14,8 @@ dotenvy = "=0.15.7"
 
 # Docbox HTTP layer
 docbox-http.workspace = true
+# Factory backends
+docbox-factories.workspace = true
 
 # Asynchronous runtime & Helpers
 tokio = { workspace = true, features = ["full"] }
@@ -38,6 +40,7 @@ tower-http = { version = "=0.7.1", features = ["limit", "cors", "trace"] }
 
 # Error handling
 thiserror.workspace = true
+eyre.workspace = true
 
 # Logging
 tracing.workspace = true

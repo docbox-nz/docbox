@@ -44,8 +44,8 @@ async fn test_file_delete_success() {
 
     let file = upload_file(
         &db,
-        &search,
-        &storage,
+        search.as_ref(),
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -66,9 +66,16 @@ async fn test_file_delete_success() {
 
     let file = file.file;
 
-    delete_file(&db, &storage, &search, &events, file, document_box.scope)
-        .await
-        .unwrap();
+    delete_file(
+        &db,
+        storage.as_ref(),
+        search.as_ref(),
+        &events,
+        file,
+        document_box.scope,
+    )
+    .await
+    .unwrap();
 }
 
 /// Tests that deleting a file that doesn't exist should not produce an event
@@ -115,8 +122,8 @@ async fn test_file_delete_unknown_no_event() {
     // Delete the fake file
     delete_file(
         &db,
-        &storage,
-        &search,
+        storage.as_ref(),
+        search.as_ref(),
         &events,
         fake_file,
         document_box.scope,

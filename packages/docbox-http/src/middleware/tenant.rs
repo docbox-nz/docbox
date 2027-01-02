@@ -13,8 +13,8 @@ use axum::{
 use docbox_core::{
     database::{DatabasePoolCache, DbPool, models::tenant::Tenant},
     events::{EventPublisherFactory, TenantEventPublisher},
-    search::{SearchIndexFactory, TenantSearchIndex},
-    storage::{StorageLayer, StorageLayerFactory},
+    search::{SearchIndex, SearchIndexFactory},
+    storage::{Storage, StorageFactory},
     tenant::{tenant_cache::TenantCache, tenant_options_ext::TenantOptionsExt},
 };
 use thiserror::Error;
@@ -92,6 +92,16 @@ impl HttpError for ExtractTenantError {
     fn status(&self) -> axum::http::StatusCode {
         StatusCode::BAD_REQUEST
     }
+
+    fn reason(&self) -> String {
+        match self {
+            ExtractTenantError::MissingTenantId => "tenant id is required".to_string(),
+            ExtractTenantError::InvalidTenantId => "tenant id must be a valid uuid".to_string(),
+            ExtractTenantError::MissingTenantEnv => "tenant env is required".to_string(),
+            ExtractTenantError::InvalidTenantEnv => "tenant env must be a valid uuid".to_string(),
+            ExtractTenantError::TenantNotFound => "tenant not found".to_string(),
+        }
+    }
 }
 
 /// Extracts the target tenant for the provided request
@@ -167,7 +177,7 @@ where
 }
 
 /// Tenant open search instance
-pub struct TenantSearch(pub TenantSearchIndex);
+pub struct TenantSearch(pub Box<dyn SearchIndex>);
 
 impl<S> FromRequestParts<S> for TenantSearch
 where
@@ -183,10 +193,13 @@ where
         })?;
 
         // Extract search index factory
-        let factory: &SearchIndexFactory = parts.extensions.get().ok_or_else(|| {
-            tracing::error!("search index factory is missing");
-            HttpCommonError::ServerError
-        })?;
+        let factory = parts
+            .extensions
+            .get::<Arc<dyn SearchIndexFactory>>()
+            .ok_or_else(|| {
+                tracing::error!("search index factory is missing");
+                HttpCommonError::ServerError
+            })?;
 
         // Create search index
         let search = factory.create_search_index(tenant);
@@ -196,7 +209,7 @@ where
 }
 
 /// Tenant storage access
-pub struct TenantStorage(pub StorageLayer);
+pub struct TenantStorage(pub Box<dyn Storage>);
 
 impl<S> FromRequestParts<S> for TenantStorage
 where
@@ -212,13 +225,16 @@ where
         })?;
 
         // Extract open search access
-        let factory: &StorageLayerFactory = parts.extensions.get().ok_or_else(|| {
-            tracing::error!("storage layer is missing");
-            HttpCommonError::ServerError
-        })?;
+        let factory = parts
+            .extensions
+            .get::<Arc<dyn StorageFactory>>()
+            .ok_or_else(|| {
+                tracing::error!("storage layer is missing");
+                HttpCommonError::ServerError
+            })?;
 
         // Create tenant storage layer
-        let storage = factory.create_layer(tenant.storage_layer_options());
+        let storage = factory.create_storage(tenant.storage_layer_options());
 
         Ok(TenantStorage(storage))
     }

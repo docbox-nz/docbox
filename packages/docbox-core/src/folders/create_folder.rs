@@ -10,7 +10,7 @@ use docbox_database::{
         user::UserId,
     },
 };
-use docbox_search::{SearchError, TenantSearchIndex};
+use docbox_search::SearchIndex;
 use std::ops::DerefMut;
 use thiserror::Error;
 use uuid::Uuid;
@@ -23,7 +23,7 @@ pub enum CreateFolderError {
 
     /// Failed to create the search index
     #[error("failed to create folder search index: {0}")]
-    CreateIndex(SearchError),
+    CreateIndex(eyre::Report),
 }
 
 pub struct CreateFolderData {
@@ -47,13 +47,13 @@ struct CreateFolderState {
 
 pub async fn safe_create_folder(
     db: &DbPool,
-    search: TenantSearchIndex,
+    search: Box<dyn SearchIndex>,
     events: &TenantEventPublisher,
     create: CreateFolderData,
 ) -> Result<Folder, CreateFolderError> {
     let mut create_state = CreateFolderState::default();
 
-    create_folder(db, &search, events, create, &mut create_state)
+    create_folder(db, search.as_ref(), events, create, &mut create_state)
         .await
         .inspect_err(|_| {
             // Attempt to rollback any allocated resources in the background
@@ -63,7 +63,7 @@ pub async fn safe_create_folder(
 
 async fn create_folder(
     db: &DbPool,
-    search: &TenantSearchIndex,
+    search: &dyn SearchIndex,
     events: &TenantEventPublisher,
     create: CreateFolderData,
     create_state: &mut CreateFolderState,
@@ -107,7 +107,7 @@ async fn create_folder(
     Ok(folder)
 }
 
-async fn rollback_create_folder(search: TenantSearchIndex, create_state: CreateFolderState) {
+async fn rollback_create_folder(search: Box<dyn SearchIndex>, create_state: CreateFolderState) {
     // Revert file index data
     for id in create_state.search_index_files {
         if let Err(error) = search.delete_data(id).await {

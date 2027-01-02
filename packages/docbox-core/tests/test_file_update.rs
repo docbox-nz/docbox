@@ -47,8 +47,8 @@ async fn test_update_file_name_success() {
 
     let file = upload_file(
         &db,
-        &search,
-        &storage,
+        search.as_ref(),
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -71,7 +71,7 @@ async fn test_update_file_name_success() {
 
     update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.clone(),
         None,
@@ -99,11 +99,9 @@ async fn test_update_file_name_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            query: Some("test.txt".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("test.txt".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(slice::from_ref(&document_box.scope), request, None)
@@ -116,11 +114,9 @@ async fn test_update_file_name_success() {
 
     // Ensure the new name is correctly indexed and searchable
     {
-        let request = SearchRequest {
-            query: Some("Other Name Which Should Never Match.txt".to_string()),
-            include_name: true,
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.query = Some("Other Name Which Should Never Match.txt".to_string());
+        request.include_name = true;
 
         let result = search
             .search_index(slice::from_ref(&document_box.scope), request, None)
@@ -171,7 +167,7 @@ async fn test_update_file_folder_success() {
 
     let test_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -184,8 +180,8 @@ async fn test_update_file_folder_success() {
 
     let file = upload_file(
         &db,
-        &search,
-        &storage,
+        search.as_ref(),
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -206,7 +202,7 @@ async fn test_update_file_folder_success() {
 
     let new_folder = safe_create_folder(
         &db,
-        search.clone(),
+        search.boxed_clone(),
         &events,
         CreateFolderData {
             folder: root.clone(),
@@ -221,7 +217,7 @@ async fn test_update_file_folder_success() {
 
     update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.clone(),
         None,
@@ -246,10 +242,8 @@ async fn test_update_file_folder_success() {
 
     // Ensure the name is correctly removed from the index and is not searchable
     {
-        let request = SearchRequest {
-            folder_id: Some(test_folder.id),
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.folder_id = Some(test_folder.id);
 
         let result = search
             .search_index(slice::from_ref(&document_box.scope), request, None)
@@ -262,10 +256,8 @@ async fn test_update_file_folder_success() {
 
     // Ensure the new name is correctly indexed and searchable
     {
-        let request = SearchRequest {
-            folder_id: Some(new_folder.id),
-            ..Default::default()
-        };
+        let mut request = SearchRequest::default();
+        request.folder_id = Some(new_folder.id);
 
         let result = search
             .search_index(slice::from_ref(&document_box.scope), request, None)
@@ -316,8 +308,8 @@ async fn test_update_file_pinned_success() {
 
     let file = upload_file(
         &db,
-        &search,
-        &storage,
+        search.as_ref(),
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -340,7 +332,7 @@ async fn test_update_file_pinned_success() {
 
     update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.clone(),
         None,
@@ -391,8 +383,8 @@ async fn test_update_file_folder_unknown_error() {
 
     let file = upload_file(
         &db,
-        &search,
-        &storage,
+        search.as_ref(),
+        storage.as_ref(),
         &processing,
         &events,
         UploadFile {
@@ -413,7 +405,7 @@ async fn test_update_file_folder_unknown_error() {
 
     let err = update_file(
         &db,
-        &search,
+        search.as_ref(),
         &document_box.scope,
         file.file,
         None,

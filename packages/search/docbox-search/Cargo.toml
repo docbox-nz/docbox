@@ -1,0 +1,43 @@
+[package]
+name = "docbox-search"
+version = "1.0.0"
+edition = "2024"
+description = "Docbox multi-backend search abstraction"
+
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[dependencies]
+docbox-database.workspace = true
+docbox-secrets.workspace = true
+eyre.workspace = true
+
+tokio.workspace = true
+
+serde.workspace = true
+serde_json.workspace = true
+serde_with.workspace = true
+
+tracing.workspace = true
+
+garde.workspace = true
+
+aws-config.workspace = true
+
+uuid.workspace = true
+
+chrono.workspace = true
+
+mime.workspace = true
+
+utoipa.workspace = true
+
+async-trait.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros"] }
+docbox-search-test-supports.workspace = true
+docbox-database-test-supports.workspace = true
+docbox-secrets-memory.workspace = true

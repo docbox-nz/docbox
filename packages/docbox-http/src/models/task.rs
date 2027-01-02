@@ -14,4 +14,10 @@ impl HttpError for HttpTaskError {
             HttpTaskError::UnknownTask => StatusCode::NOT_FOUND,
         }
     }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpTaskError::UnknownTask => "unknown task".to_string(),
+        }
+    }
 }
