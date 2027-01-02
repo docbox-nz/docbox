@@ -29,3 +29,8 @@ bytes-utils.workspace = true
 
 # Date time
 chrono.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+reqwest.workspace = true
+docbox-storage-test-supports.workspace = true

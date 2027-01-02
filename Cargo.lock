@@ -2448,9 +2448,12 @@ dependencies = [
  "bytes",
  "bytes-utils",
  "chrono",
+ "docbox-storage-test-supports",
  "eyre",
  "futures",
+ "reqwest",
  "serde",
+ "tokio",
  "tracing",
 ]
 
@@ -2465,13 +2468,10 @@ dependencies = [
  "bytes",
  "chrono",
  "docbox-storage",
- "docbox-storage-test-supports",
  "eyre",
  "futures",
  "itertools 0.15.0",
- "reqwest",
  "serde",
- "tokio",
  "tracing",
 ]
 

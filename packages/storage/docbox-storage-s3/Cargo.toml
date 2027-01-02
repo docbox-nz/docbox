@@ -46,8 +46,3 @@ chrono.workspace = true
 
 itertools.workspace = true
 async-trait.workspace = true
-
-[dev-dependencies]
-tokio = { workspace = true, features = ["full"] }
-reqwest.workspace = true
-docbox-storage-test-supports.workspace = true
