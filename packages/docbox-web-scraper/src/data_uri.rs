@@ -130,4 +130,12 @@ mod test {
         let result = parse_data_uri(input, MAX_DATA_URI_BYTES);
         assert!(matches!(result, Err(DataUriError::MalformedDataUri)));
     }
+
+    #[test]
+    fn test_invalid_base64_length_exceeded() {
+        let junk_input = "xyzxyz".repeat(MAX_DATA_URI_BYTES);
+        let input = format!("data:image/png;base64,{junk_input}");
+        let result = parse_data_uri(&input, MAX_DATA_URI_BYTES);
+        assert!(matches!(result, Err(DataUriError::TooLarge)));
+    }
 }

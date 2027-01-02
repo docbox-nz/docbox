@@ -13,6 +13,12 @@ pub enum RequestError {
     #[error("error response from server")]
     ErrorResponse(reqwest::Error),
 
+    #[error("failed to read response body")]
+    ResponseRead(reqwest::Error),
+
+    #[error("response body exceeded the size limit")]
+    TooLarge,
+
     #[error("disallowed target url")]
     DisallowedUrl,
 
@@ -76,6 +82,24 @@ pub async fn get_request<D: UrlValidation>(
     }
 
     Err(RequestError::TooManyRedirects)
+}
+
+/// Reads a response body as text, stopping if it exceeds the maximum size in bytes.
+pub async fn response_text_limited(
+    mut response: Response,
+    max_bytes: usize,
+) -> Result<String, RequestError> {
+    let mut body = Vec::new();
+
+    while let Some(chunk) = response.chunk().await.map_err(RequestError::ResponseRead)? {
+        if chunk.len() > max_bytes - body.len() {
+            return Err(RequestError::TooLarge);
+        }
+
+        body.extend_from_slice(&chunk);
+    }
+
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 #[cfg(test)]
@@ -215,5 +239,37 @@ mod tests {
             .unwrap_err();
 
         assert!(matches!(error, RequestError::DisallowedUrl));
+    }
+
+    #[tokio::test]
+    async fn response_text_limited_accepts_body_at_limit() {
+        let response = "HTTP/1.1 200 OK\r\n\
+                    Content-Length: 5\r\n\
+                    Connection: close\r\n\
+                    \r\n\
+                    hello"
+            .to_string();
+        let (url, _handle) = mock_http_server(response).await;
+        let response = Client::new().get(url).send().await.unwrap();
+
+        let text = response_text_limited(response, 5).await.unwrap();
+
+        assert_eq!(text, "hello");
+    }
+
+    #[tokio::test]
+    async fn response_text_limited_rejects_body_over_limit() {
+        let response = "HTTP/1.1 200 OK\r\n\
+                    Transfer-Encoding: chunked\r\n\
+                    Connection: close\r\n\
+                    \r\n\
+                    3\r\nabc\r\n3\r\ndef\r\n3\r\nghi\r\n0\r\n\r\n"
+            .to_string();
+        let (url, _handle) = mock_http_server(response).await;
+        let response = Client::new().get(url).send().await.unwrap();
+
+        let error = response_text_limited(response, 5).await.unwrap_err();
+
+        assert!(matches!(error, RequestError::TooLarge));
     }
 }

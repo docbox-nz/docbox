@@ -223,48 +223,44 @@ mod tests {
 
     use super::{DownloadImageError, LimitedImageStreamed, MAX_IMAGE_SIZE_BYTES};
 
-    #[test]
-    fn response_stream_errors_after_exceeding_limit_and_then_terminates() {
-        futures::executor::block_on(async {
-            let inner = stream::iter([
-                Ok(Bytes::from(vec![0; MAX_IMAGE_SIZE_BYTES])),
-                Ok(Bytes::from_static(b"x")),
-            ]);
-            let mut stream = LimitedImageStreamed::new(Box::pin(inner));
+    #[tokio::test]
+    async fn response_stream_errors_after_exceeding_limit_and_then_terminates() {
+        let inner = stream::iter([
+            Ok(Bytes::from(vec![0; MAX_IMAGE_SIZE_BYTES])),
+            Ok(Bytes::from_static(b"x")),
+        ]);
+        let mut stream = LimitedImageStreamed::new(Box::pin(inner));
 
-            assert_eq!(
-                stream.next().await.unwrap().unwrap().len(),
-                MAX_IMAGE_SIZE_BYTES
-            );
-            assert!(matches!(
-                stream.next().await,
-                Some(Err(DownloadImageError::SizeLimitExceeded))
-            ));
-            assert!(stream.next().await.is_none());
-        });
+        assert_eq!(
+            stream.next().await.unwrap().unwrap().len(),
+            MAX_IMAGE_SIZE_BYTES
+        );
+        assert!(matches!(
+            stream.next().await,
+            Some(Err(DownloadImageError::SizeLimitExceeded))
+        ));
+        assert!(stream.next().await.is_none());
     }
 
-    #[test]
-    fn response_stream_counts_bytes_across_repeated_chunks() {
-        futures::executor::block_on(async {
-            let inner = stream::iter((0..=4).map(|_| {
-                Ok::<Bytes, DownloadImageError>(Bytes::from(vec![0; MAX_IMAGE_SIZE_BYTES / 2]))
-            }));
-            let mut stream = LimitedImageStreamed::new(Box::pin(inner));
+    #[tokio::test]
+    async fn response_stream_counts_bytes_across_repeated_chunks() {
+        let inner = stream::iter((0..=4).map(|_| {
+            Ok::<Bytes, DownloadImageError>(Bytes::from(vec![0; MAX_IMAGE_SIZE_BYTES / 2]))
+        }));
+        let mut stream = LimitedImageStreamed::new(Box::pin(inner));
 
-            assert_eq!(
-                stream.next().await.unwrap().unwrap().len(),
-                MAX_IMAGE_SIZE_BYTES / 2
-            );
-            assert_eq!(
-                stream.next().await.unwrap().unwrap().len(),
-                MAX_IMAGE_SIZE_BYTES / 2
-            );
-            assert!(matches!(
-                stream.next().await,
-                Some(Err(DownloadImageError::SizeLimitExceeded))
-            ));
-            assert!(stream.next().await.is_none());
-        });
+        assert_eq!(
+            stream.next().await.unwrap().unwrap().len(),
+            MAX_IMAGE_SIZE_BYTES / 2
+        );
+        assert_eq!(
+            stream.next().await.unwrap().unwrap().len(),
+            MAX_IMAGE_SIZE_BYTES / 2
+        );
+        assert!(matches!(
+            stream.next().await,
+            Some(Err(DownloadImageError::SizeLimitExceeded))
+        ));
+        assert!(stream.next().await.is_none());
     }
 }
