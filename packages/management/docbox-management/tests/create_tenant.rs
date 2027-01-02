@@ -87,7 +87,7 @@ async fn test_tenant_creation(
     assert!(role_exists);
 
     // Check user secret exists
-    assert_tenant_db_user_secret_exists(&test_tenant.secrets, config).await;
+    assert_tenant_db_user_secret_exists(test_tenant.secrets.as_ref(), config).await;
 
     // Check storage bucket exists
     let bucket_exists = test_tenant
