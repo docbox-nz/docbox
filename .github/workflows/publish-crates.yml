@@ -1,0 +1,84 @@
+name: Publish workspace crates
+
+on:
+    push:
+        tags:
+            - "*-[0-9]*.[0-9]*.[0-9]*"
+    workflow_dispatch:
+        inputs:
+            include:
+                description: Comma-separated crate names, empty selects all publishable workspace crates.
+                required: false
+                type: string
+            exclude:
+                description: Comma-separated crate names to exclude.
+                required: false
+                type: string
+            include-dependencies:
+                description: Add transitive workspace dependencies of included crates.
+                required: false
+                type: boolean
+                default: false
+            dry-run:
+                description: Validate the publish queue without publishing.
+                required: false
+                type: boolean
+                default: false
+
+concurrency:
+    group: crates-io-publish-${{ github.repository }}
+    cancel-in-progress: false
+
+jobs:
+    plan:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        outputs:
+            has-work: ${{ steps.planner.outputs.has-work }}
+            queue: ${{ steps.planner.outputs.queue }}
+            summary: ${{ steps.planner.outputs.summary }}
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Set up Rust
+              uses: dtolnay/rust-toolchain@stable
+
+            - id: planner
+              uses: jacobtread/crates-io-bulk-publish/.github/actions/planner@v1
+              with:
+                  tag: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+                  include: ${{ github.event.inputs.include || '' }}
+                  exclude: ${{ github.event.inputs.exclude || '' }}
+                  include-dependencies: ${{ inputs['include-dependencies'] || false }}
+                  allow-missing-dependencies: "false"
+
+            - name: Report plan
+              run: printf '%s\n' "$PLAN_SUMMARY"
+              env:
+                  PLAN_SUMMARY: ${{ steps.planner.outputs.summary }}
+
+    publish:
+        needs: plan
+        if: needs.plan.outputs.has-work == 'true'
+        runs-on: ubuntu-latest
+        environment: publish
+        permissions:
+            contents: read
+            id-token: write
+        steps:
+            - uses: actions/checkout@v7
+            - name: Set up Rust
+
+              uses: dtolnay/rust-toolchain@stable
+
+            - name: Obtain crates.io publishing token
+              id: auth
+              if: inputs['dry-run'] != true
+              uses: rust-lang/crates-io-auth-action@v1
+
+            - uses: jacobtread/crates-io-bulk-publish/.github/actions/publisher@v1
+              with:
+                  queue: ${{ needs.plan.outputs.queue }}
+                  dry-run: ${{ inputs['dry-run'] || false }}
+                  cargo-registry-token: ${{ steps.auth.outputs.token }}
