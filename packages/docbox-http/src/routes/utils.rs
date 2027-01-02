@@ -75,16 +75,18 @@ pub async fn webhook_s3(
 
     tracing::debug!(?req, "got webhook s3 event");
 
-    let (bucket_name, object_key) = parse_bucket_message(&req).ok_or_else(|| {
+    let entries = parse_bucket_message(&req).ok_or_else(|| {
         tracing::warn!("failed to handle webhook s3 event");
         HttpCommonError::ServerError
     })?;
 
-    tx.send(NotificationQueueMessage::FileCreated {
-        bucket_name,
-        object_key,
-    })
-    .await;
+    for (bucket_name, object_key) in entries {
+        tx.send(NotificationQueueMessage::FileCreated {
+            bucket_name,
+            object_key,
+        })
+        .await;
+    }
 
     Ok(StatusCode::OK)
 }
