@@ -20,7 +20,7 @@ use docbox_database::{
 };
 use docbox_processing::{ProcessingConfig, ProcessingError, ProcessingLayer};
 use docbox_search::TenantSearchIndex;
-use docbox_storage::{StorageBackend, StorageLayerError};
+use docbox_storage::StorageBackend;
 use mime::Mime;
 use serde::Serialize;
 use std::{collections::HashMap, str::FromStr};
@@ -43,7 +43,7 @@ pub enum PresignedUploadError {
 
     /// Error loading the file the storage layer
     #[error("failed to load file from storage")]
-    LoadFile(StorageLayerError),
+    LoadFile(eyre::Report),
 
     /// Stored file metadata mime type was invalid
     #[error("file had an invalid mime type")]

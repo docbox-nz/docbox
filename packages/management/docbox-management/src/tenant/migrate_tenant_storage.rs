@@ -6,7 +6,7 @@ use docbox_core::{
         DbErr, DbTransaction, ROOT_DATABASE_NAME,
         models::{tenant::Tenant, tenant_migration::TenantMigration},
     },
-    storage::{StorageBackend, StorageBackendFactory, StorageLayerError},
+    storage::{StorageBackend, StorageBackendFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use thiserror::Error;
@@ -20,10 +20,10 @@ pub enum MigrateTenantStorageError {
     StoreMigration(DbErr),
 
     #[error("failed to get pending migrations: {0}")]
-    GetPendingMigrations(StorageLayerError),
+    GetPendingMigrations(eyre::Report),
 
     #[error("failed to apply migration: {0}")]
-    ApplyMigration(StorageLayerError),
+    ApplyMigration(eyre::Report),
 
     #[error("error connecting to tenant database: {0}")]
     ConnectTenantDatabase(DbErr),

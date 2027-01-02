@@ -1,8 +1,6 @@
 use aws_config::{BehaviorVersion, Region, SdkConfig};
-use docbox_secrets::{
-    SecretManager,
-    aws::{AwsSecretManager, AwsSecretManagerConfig, AwsSecretsEndpoint},
-};
+use docbox_secrets::SecretsManager;
+use docbox_secrets_aws::{AwsSecretManager, AwsSecretManagerConfig, AwsSecretsEndpoint};
 use testcontainers::{
     ContainerAsync, GenericImage, ImageExt,
     core::{IntoContainerPort, WaitFor},
@@ -39,12 +37,14 @@ pub async fn test_loker_container() -> LokerContainer {
 }
 
 /// Create a new AWS secrets manager test client from the provided Loker container
-pub async fn test_aws_secrets_manager_client(container: &LokerContainer) -> SecretManager {
+pub async fn test_aws_secrets_manager_client(
+    container: &LokerContainer,
+) -> Box<dyn SecretsManager> {
     let host = container.0.get_host().await.unwrap();
     let host_port = container.0.get_host_port_ipv4(8080).await.unwrap();
     let url = format!("http://{host}:{host_port}");
     let aws_config = test_sdk_config();
-    SecretManager::Aws(AwsSecretManager::from_config(
+    Box::new(AwsSecretManager::from_config(
         &aws_config,
         AwsSecretManagerConfig {
             endpoint: AwsSecretsEndpoint::Custom {

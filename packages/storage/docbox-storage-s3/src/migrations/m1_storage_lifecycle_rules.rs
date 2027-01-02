@@ -2,9 +2,8 @@ use async_trait::async_trait;
 use aws_sdk_s3::types::{
     BucketLifecycleConfiguration, LifecycleExpiration, LifecycleRule, LifecycleRuleFilter, Tag,
 };
-use docbox_storage::StorageLayerError;
 
-use crate::{S3StorageLayer, error::dyn_error, migrations::StorageMigration};
+use crate::{S3StorageLayer, migrations::StorageMigration};
 
 /// m1_storage_lifecycle_rules - Migration to add storage lifecycle rules
 /// tags to the storage bucket to allow expiring objects
@@ -12,7 +11,7 @@ pub struct Migration;
 
 #[async_trait]
 impl StorageMigration for Migration {
-    async fn migrate(&self, layer: &S3StorageLayer) -> Result<(), StorageLayerError> {
+    async fn migrate(&self, layer: &S3StorageLayer) -> eyre::Result<()> {
         let existing_lifecycle_configuration_rules = existing_lifecycle_rules(layer).await?;
         layer
             .client
@@ -26,7 +25,7 @@ impl StorageMigration for Migration {
             .inspect_err(|error| {
                 tracing::error!(?error, "failed to put bucket lifecycle configuration")
             })
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         Ok(())
     }
@@ -88,7 +87,7 @@ fn bucket_lifecycle_configuration(
 
 async fn existing_lifecycle_rules(
     layer: &S3StorageLayer,
-) -> Result<Option<Vec<LifecycleRule>>, StorageLayerError> {
+) -> eyre::Result<Option<Vec<LifecycleRule>>> {
     let error = match layer
         .client
         .get_bucket_lifecycle_configuration()
@@ -116,6 +115,6 @@ async fn existing_lifecycle_rules(
             Ok(None)
         }
 
-        _ => Err(dyn_error(error)),
+        _ => Err(eyre::Report::new(error)),
     }
 }

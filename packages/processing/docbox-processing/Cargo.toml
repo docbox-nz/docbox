@@ -47,6 +47,7 @@ reqwest.workspace = true
 
 # Error handling
 thiserror.workspace = true
+eyre.workspace = true
 
 # Serialization and JSON
 serde.workspace = true

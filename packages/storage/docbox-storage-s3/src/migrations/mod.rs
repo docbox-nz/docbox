@@ -1,10 +1,8 @@
-use docbox_storage::StorageLayerError;
-
 use crate::S3StorageLayer;
 
 #[async_trait::async_trait]
 trait StorageMigration {
-    async fn migrate(&self, layer: &S3StorageLayer) -> Result<(), StorageLayerError>;
+    async fn migrate(&self, layer: &S3StorageLayer) -> eyre::Result<()>;
 }
 
 mod m1_storage_lifecycle_rules;
@@ -22,7 +20,7 @@ pub fn get_pending_migrations(applied_names: &[String]) -> Vec<String> {
         .collect()
 }
 
-pub async fn apply_migration(layer: &S3StorageLayer, name: &str) -> Result<(), StorageLayerError> {
+pub async fn apply_migration(layer: &S3StorageLayer, name: &str) -> eyre::Result<()> {
     let migration = MIGRATIONS
         .iter()
         .find(|(migration_name, _migration)| *migration_name == name);

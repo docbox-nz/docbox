@@ -2036,6 +2036,7 @@ dependencies = [
  "axum-server",
  "docbox-http",
  "dotenvy",
+ "eyre",
  "futures",
  "rustls",
  "sentry",
@@ -2064,10 +2065,13 @@ dependencies = [
  "docbox-search",
  "docbox-search-test-supports",
  "docbox-secrets",
+ "docbox-secrets-aws",
+ "docbox-secrets-memory",
  "docbox-storage",
  "docbox-storage-s3",
  "docbox-storage-test-supports",
  "docbox-web-scraper",
+ "eyre",
  "fake",
  "futures",
  "itertools 0.15.0",
@@ -2098,6 +2102,7 @@ dependencies = [
  "chrono",
  "docbox-database-test-supports",
  "docbox-secrets",
+ "eyre",
  "itertools 0.15.0",
  "moka",
  "serde",
@@ -2118,6 +2123,7 @@ version = "0.1.0"
 dependencies = [
  "docbox-database",
  "docbox-secrets",
+ "docbox-secrets-memory",
  "docbox-secrets-test-supports",
  "serde_json",
  "testcontainers",
@@ -2162,6 +2168,7 @@ dependencies = [
  "docbox-search-test-supports",
  "docbox-secrets-test-supports",
  "docbox-storage-test-supports",
+ "eyre",
  "futures",
  "rand 0.10.5",
  "reqwest",
@@ -2189,7 +2196,6 @@ version = "0.1.0"
 dependencies = [
  "docbox-database-test-supports",
  "docbox-management",
- "docbox-processing-test-supports",
  "docbox-search-test-supports",
  "docbox-secrets-test-supports",
  "docbox-storage-test-supports",
@@ -2209,6 +2215,7 @@ dependencies = [
  "docbox-processing-test-supports",
  "docbox-search",
  "docbox-storage",
+ "eyre",
  "futures",
  "html-escape",
  "image",
@@ -2246,6 +2253,7 @@ dependencies = [
  "docbox-database-test-supports",
  "docbox-search-test-supports",
  "docbox-secrets",
+ "docbox-secrets-memory",
  "garde",
  "itertools 0.15.0",
  "mime",
@@ -2270,6 +2278,7 @@ dependencies = [
  "docbox-database-test-supports",
  "docbox-search",
  "docbox-secrets",
+ "docbox-secrets-memory",
  "reqwest",
  "testcontainers",
 ]
@@ -2278,12 +2287,40 @@ dependencies = [
 name = "docbox-secrets"
 version = "0.6.1"
 dependencies = [
- "aws-config",
- "aws-sdk-secretsmanager",
- "docbox-secrets-test-supports",
+ "async-trait",
+ "eyre",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "docbox-secrets-aws"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "aws-sdk-secretsmanager",
+ "docbox-secrets",
+ "docbox-secrets-test-supports",
+ "eyre",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "docbox-secrets-memory"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "docbox-secrets",
+ "docbox-secrets-test-supports",
+ "eyre",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
 ]
@@ -2294,6 +2331,7 @@ version = "0.1.0"
 dependencies = [
  "aws-config",
  "docbox-secrets",
+ "docbox-secrets-aws",
  "testcontainers",
 ]
 
@@ -2305,9 +2343,9 @@ dependencies = [
  "bytes",
  "bytes-utils",
  "chrono",
+ "eyre",
  "futures",
  "serde",
- "thiserror 2.0.21",
  "tracing",
 ]
 
@@ -2323,11 +2361,11 @@ dependencies = [
  "chrono",
  "docbox-storage",
  "docbox-storage-test-supports",
+ "eyre",
  "futures",
  "itertools 0.15.0",
  "reqwest",
  "serde",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]
@@ -2550,6 +2588,17 @@ dependencies = [
  "rayon-core",
  "smallvec",
  "zune-inflate",
+]
+
+[[package]]
+name = "eyre"
+version = "0.6.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c08309dbcc659c5549a24ddb9b27027640641b282ef5768267c7e675558986a3"
+dependencies = [
+ "autocfg",
+ "indenter",
+ "once_cell",
 ]
 
 [[package]]
@@ -3454,6 +3503,12 @@ name = "impl-more"
 version = "0.3.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a41ae4255f9f994320051d8b3014430cc61d82f44e8704ecbd3e697f05897422"
+
+[[package]]
+name = "indenter"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "964de6e86d545b246d84badc0fef527924ace5134f30641c203ef52ba83f58d5"
 
 [[package]]
 name = "indexmap"

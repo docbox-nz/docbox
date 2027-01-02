@@ -1,5 +1,5 @@
 use super::TypesenseSearchError;
-use docbox_secrets::{Secret, SecretManager};
+use docbox_secrets::{Secret, SecretsManager};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 use tokio::sync::Mutex;
@@ -27,7 +27,7 @@ pub(crate) trait ApiKeyProvider {
 /// API key from a secret manager that must be loaded at runtime
 pub struct TypesenseApiKeySecret {
     /// Secret manager access
-    secrets: SecretManager,
+    secrets: Box<dyn SecretsManager>,
 
     /// Name of the secret the API key is within
     secret_name: String,
@@ -37,7 +37,7 @@ pub struct TypesenseApiKeySecret {
 }
 
 impl TypesenseApiKeySecret {
-    pub fn new(secrets: SecretManager, secret_name: String) -> Self {
+    pub fn new(secrets: Box<dyn SecretsManager>, secret_name: String) -> Self {
         Self {
             secrets,
             secret_name,

@@ -21,6 +21,8 @@ docbox-processing.workspace = true
 
 # Secret management
 docbox-secrets.workspace = true
+docbox-secrets-aws.workspace = true
+docbox-secrets-memory.workspace = true
 
 # Storage access
 docbox-storage.workspace = true
@@ -35,6 +37,7 @@ futures.workspace = true
 
 # Error handling
 thiserror.workspace = true
+eyre.workspace = true
 
 # Serialization and JSON
 serde.workspace = true

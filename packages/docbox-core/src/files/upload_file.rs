@@ -26,7 +26,7 @@ use docbox_processing::{
     process_file,
 };
 use docbox_search::{SearchError, TenantSearchIndex};
-use docbox_storage::{StorageBackend, StorageLayerError, UploadFileOptions};
+use docbox_storage::{StorageBackend, UploadFileOptions};
 use mime::Mime;
 use std::ops::DerefMut;
 use thiserror::Error;
@@ -51,7 +51,7 @@ pub enum UploadFileError {
 
     /// Failed to upload generated file to storage layer
     #[error("failed to upload generated file to storage layer: {0}")]
-    UploadGeneratedFile(StorageLayerError),
+    UploadGeneratedFile(eyre::Report),
 
     /// Failed to create the generated file database row
     #[error("failed to create generated file")]
@@ -59,7 +59,7 @@ pub enum UploadFileError {
 
     /// Failed to upload file to storage layer
     #[error("failed to upload file to storage layer: {0}")]
-    UploadFile(StorageLayerError),
+    UploadFile(eyre::Report),
 
     /// File uploads failed
     #[error("failed to upload files")]

@@ -5,7 +5,7 @@ use docbox_core::{
         create::make_role_iam_only,
         models::tenant::{Tenant, UpdateTenant},
     },
-    secrets::{SecretManager, SecretManagerError},
+    secrets::{SecretsManager, parsed_secret},
 };
 use thiserror::Error;
 
@@ -15,7 +15,7 @@ pub enum MigrateIAMError {
     ConnectRootDatabase(DbErr),
 
     #[error(transparent)]
-    GetTenantSecret(SecretManagerError),
+    GetTenantSecret(eyre::Report),
 
     #[error("tenant database secret is missing, is this already an IAM tenant?")]
     MissingTenantSecret,
@@ -30,7 +30,7 @@ pub enum MigrateIAMError {
 #[tracing::instrument(skip(db_provider, secrets))]
 pub async fn migrate_tenant_secret_to_iam(
     db_provider: &impl DatabaseProvider,
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     tenant: &mut Tenant,
 ) -> Result<(), MigrateIAMError> {
     let root_db = db_provider
@@ -45,8 +45,7 @@ pub async fn migrate_tenant_secret_to_iam(
         .as_ref()
         .ok_or(MigrateIAMError::MissingTenantSecret)?;
 
-    let secret: DbSecrets = secrets
-        .parsed_secret(secret_name)
+    let secret: DbSecrets = parsed_secret(secrets, secret_name)
         .await
         .map_err(MigrateIAMError::GetTenantSecret)?
         .ok_or(MigrateIAMError::MissingTenantSecret)?;

@@ -1,7 +1,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use docbox_database::DatabasePoolCache;
-use docbox_secrets::{SecretManager, memory::MemorySecretManager};
+use docbox_secrets::SecretsManager;
+use docbox_secrets_memory::MemorySecretManager;
 use docbox_secrets_test_supports::aws::test_sdk_config;
 
 use crate::{
@@ -11,7 +12,7 @@ use crate::{
 
 /// Creates and stores a root database secret
 pub async fn create_database_secret(
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     secret_name: &str,
     username: &str,
     password: &str,
@@ -28,7 +29,7 @@ pub async fn create_database_secret(
 
 /// Creates a database pool cache for within tests
 pub async fn create_test_database_pool_cache(
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     db_container: &DatabaseContainer,
 ) -> Arc<DatabasePoolCache> {
     let root_secret_name = "test-docbox-root";
@@ -39,7 +40,7 @@ pub async fn create_test_database_pool_cache(
     let pool_config = test_database_pool_config(db_container, root_secret_name.to_string()).await;
     let aws_config = test_sdk_config();
 
-    let pool = DatabasePoolCache::from_config(aws_config, pool_config, secrets.clone());
+    let pool = DatabasePoolCache::from_config(aws_config, pool_config, secrets.boxed_clone());
     Arc::new(pool)
 }
 
@@ -48,9 +49,9 @@ pub async fn create_test_database_pool_cache(
 /// Initializes the root database
 pub async fn test_database_prepare() -> (Arc<DatabasePoolCache>, DatabaseContainer) {
     let db_container: DatabaseContainer = test_database_container().await;
-    let secrets = docbox_secrets::SecretManager::Memory(MemorySecretManager::default());
+    let secrets = Box::new(MemorySecretManager::default());
     let pool: Arc<DatabasePoolCache> =
-        create_test_database_pool_cache(&secrets, &db_container).await;
+        create_test_database_pool_cache(secrets.as_ref(), &db_container).await;
 
     let root_db = pool.get_root_pool().await.unwrap();
     init_test_root_database(&root_db).await;

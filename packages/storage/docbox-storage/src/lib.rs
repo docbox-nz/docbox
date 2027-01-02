@@ -10,12 +10,10 @@ use std::{collections::HashMap, fmt::Debug};
 
 pub use backend::StorageBackend;
 pub use backend_factory::{StorageBackendFactory, StorageLayerOptions};
-pub use error::{StorageBackendError, StorageLayerError, map_box_error};
 pub use file_stream::FileStream;
 
 mod backend;
 mod backend_factory;
-mod error;
 mod file_stream;
 
 /// Outcome from creating a bucket

@@ -15,7 +15,7 @@ futures.workspace = true
 async-trait.workspace = true
 
 # Error handling
-thiserror.workspace = true
+eyre.workspace = true
 
 # Serialization
 serde.workspace = true

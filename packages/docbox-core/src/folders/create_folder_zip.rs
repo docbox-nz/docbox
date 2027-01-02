@@ -11,7 +11,7 @@ use docbox_database::{
     DbErr, DbPool,
     models::folder::{Folder, FolderId},
 };
-use docbox_storage::{StorageBackend, StorageLayerError, UploadFileTag};
+use docbox_storage::{StorageBackend, UploadFileTag};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -37,13 +37,13 @@ pub enum CreateFolderZipError {
     Zip(#[from] ZipError),
 
     #[error("failed to upload zip file")]
-    UploadZip(StorageLayerError),
+    UploadZip(eyre::Report),
 
     #[error("failed to create to zip download")]
-    CreateZipDownload(StorageLayerError),
+    CreateZipDownload(eyre::Report),
 
     #[error("failed to start file download")]
-    DownloadFile(StorageLayerError),
+    DownloadFile(eyre::Report),
 
     #[error("failed to join zip task")]
     JoinTaskError(JoinError),

@@ -1,4 +1,4 @@
-use crate::error::S3StorageLayerFactoryConfigError;
+use eyre::Context;
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -12,7 +12,7 @@ pub struct S3StorageLayerFactoryConfig {
 
 impl S3StorageLayerFactoryConfig {
     /// Load a [S3StorageLayerFactoryConfig] from the current environment
-    pub fn from_env() -> Result<Self, S3StorageLayerFactoryConfigError> {
+    pub fn from_env() -> eyre::Result<Self> {
         let endpoint = S3Endpoint::from_env()?;
         Ok(Self { endpoint })
     }
@@ -31,7 +31,7 @@ pub enum S3Endpoint {
 
 impl S3Endpoint {
     /// Load a [S3Endpoint] from the current environment
-    pub fn from_env() -> Result<Self, S3StorageLayerFactoryConfigError> {
+    pub fn from_env() -> eyre::Result<Self> {
         let custom = CustomS3Endpoint::from_env()?;
         if let Some(custom) = custom {
             return Ok(Self::Custom(custom));
@@ -66,16 +66,17 @@ impl Debug for CustomS3Endpoint {
 
 impl CustomS3Endpoint {
     /// Load a [S3Endpoint] from the current environment
-    pub fn from_env() -> Result<Option<Self>, S3StorageLayerFactoryConfigError> {
+    pub fn from_env() -> eyre::Result<Option<Self>> {
         let endpoint_url = match std::env::var("DOCBOX_S3_ENDPOINT").ok() {
             Some(value) => value,
             None => return Ok(None),
         };
 
         let access_key_id = std::env::var("DOCBOX_S3_ACCESS_KEY_ID")
-            .map_err(|_| S3StorageLayerFactoryConfigError::MissingAccessKeyId)?;
-        let access_key_secret = std::env::var("DOCBOX_S3_ACCESS_KEY_SECRET")
-            .map_err(|_| S3StorageLayerFactoryConfigError::MissingAccessKeySecret)?;
+            .wrap_err("cannot use DOCBOX_S3_ENDPOINT without specifying DOCBOX_S3_ACCESS_KEY_ID")?;
+        let access_key_secret = std::env::var("DOCBOX_S3_ACCESS_KEY_SECRET").wrap_err(
+            "cannot use DOCBOX_S3_ENDPOINT without specifying DOCBOX_S3_ACCESS_KEY_SECRET",
+        )?;
 
         let external_endpoint = std::env::var("DOCBOX_S3_EXTERNAL_ENDPOINT").ok();
 

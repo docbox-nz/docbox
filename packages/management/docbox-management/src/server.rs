@@ -7,9 +7,12 @@ use docbox_core::{
     aws::SqsClient,
     database::{DatabasePoolCache, DatabasePoolCacheConfig},
     events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
-    factories::storage::create_storage_backend_factory_from_config,
+    factories::{
+        secrets::create_secrets_manager_from_config,
+        storage::create_storage_backend_factory_from_config,
+    },
     search::{SearchIndexFactory, SearchIndexFactoryError},
-    secrets::{SecretManager, SecretManagerError},
+    secrets::{SecretsManager, parsed_secret},
     storage::StorageBackendFactory,
 };
 use std::sync::Arc;
@@ -18,7 +21,7 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum LoadManagedServerError {
     #[error("failed to load server config secret: {0}")]
-    SecretManager(#[from] SecretManagerError),
+    SecretManager(eyre::Report),
 
     #[error("failed to load server config secret: {0}")]
     LoadSecret(#[from] ServerConfigDataSecretError),
@@ -41,7 +44,7 @@ pub struct ManagedServer {
     // Database access
     pub db_cache: Arc<DatabasePoolCache>,
     /// Secrets manager access
-    pub secrets: SecretManager,
+    pub secrets: Box<dyn SecretsManager>,
     /// Search access
     pub search: SearchIndexFactory,
     /// Storage access
@@ -56,7 +59,7 @@ pub async fn load_managed_server(
     config: &ServerConfigData,
 ) -> Result<ManagedServer, LoadManagedServerError> {
     // Setup server secret manager
-    let secrets = SecretManager::from_config(aws_config, config.secrets.clone());
+    let secrets = create_secrets_manager_from_config(aws_config, config.secrets.clone());
 
     // Setup database cache / connector
     let db_cache = Arc::new(DatabasePoolCache::from_config(
@@ -68,13 +71,13 @@ pub async fn load_managed_server(
             root_iam: config.database.root_iam,
             ..Default::default()
         },
-        secrets.clone(),
+        secrets.boxed_clone(),
     ));
 
     // Setup search factory
     let search = SearchIndexFactory::from_config(
         aws_config,
-        secrets.clone(),
+        secrets.boxed_clone(),
         db_cache.clone(),
         config.search.clone(),
     )?;
@@ -95,10 +98,11 @@ pub async fn load_managed_server(
             password: setup_user.password.clone(),
         },
         (_, Some(setup_user_secret_name)) => {
-            let secret: AdminDatabaseSetupUserConfig = secrets
-                .parsed_secret(setup_user_secret_name)
-                .await?
-                .ok_or(LoadManagedServerError::MissingDatabaseSecret)?;
+            let secret: AdminDatabaseSetupUserConfig =
+                parsed_secret(secrets.as_ref(), setup_user_secret_name)
+                    .await
+                    .map_err(LoadManagedServerError::SecretManager)?
+                    .ok_or(LoadManagedServerError::MissingDatabaseSecret)?;
 
             tracing::debug!("loaded database secrets from secret manager");
 

@@ -18,7 +18,7 @@ use docbox_database::{
         tenant_migration::{CreateTenantMigration, TenantMigration},
     },
 };
-use docbox_secrets::SecretManager;
+use docbox_secrets::SecretsManager;
 use models::{
     FileSearchRequest, FileSearchResults, SearchIndexData, SearchRequest, SearchResults,
     UpdateSearchIndexData,
@@ -108,7 +108,7 @@ impl SearchIndexFactory {
     /// Create a search index factory from the provided `config`
     pub fn from_config(
         aws_config: &SdkConfig,
-        secrets: SecretManager,
+        secrets: Box<dyn SecretsManager>,
         db: Arc<DatabasePoolCache>,
         config: SearchIndexFactoryConfig,
     ) -> Result<Self, SearchIndexFactoryError> {

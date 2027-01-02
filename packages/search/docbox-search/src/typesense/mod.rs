@@ -22,7 +22,7 @@ use docbox_database::{
         tenant::Tenant,
     },
 };
-use docbox_secrets::SecretManager;
+use docbox_secrets::SecretsManager;
 use itertools::Itertools;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -84,7 +84,7 @@ pub struct TypesenseIndexFactory {
 
 impl TypesenseIndexFactory {
     pub fn from_config(
-        secrets: SecretManager,
+        secrets: Box<dyn SecretsManager>,
         config: TypesenseSearchConfig,
     ) -> Result<Self, TypesenseIndexFactoryError> {
         let api_key_provider = match (config.api_key, config.api_key_secret_name) {

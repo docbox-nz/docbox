@@ -2,8 +2,8 @@ use crate::{
     S3Client,
     aws_file_stream::AwsFileStream,
     error::{
-        DeleteBucketErrorExt, DeleteObjectErrorExt, HeadBucketErrorExt, MissingS3RegionError,
-        PutBucketCorsErrorExt, ResultExt, UnixTimeCalculationS3Error, dyn_error,
+        DeleteBucketErrorExt, DeleteObjectErrorExt, HeadBucketErrorExt, PutBucketCorsErrorExt,
+        ResultExt,
     },
     migrations::{apply_migration, get_pending_migrations},
 };
@@ -18,9 +18,10 @@ use aws_sdk_s3::{
 use bytes::Bytes;
 use chrono::{DateTime, TimeDelta, Utc};
 use docbox_storage::{
-    CreateBucketOutcome, FileStream, PresignedRequest, StorageBackend, StorageLayerError,
-    UploadFileOptions, UploadFileTag,
+    CreateBucketOutcome, FileStream, PresignedRequest, StorageBackend, UploadFileOptions,
+    UploadFileTag,
 };
+use eyre::{Context, ContextCompat};
 use itertools::Itertools;
 use std::time::Duration;
 
@@ -58,13 +59,12 @@ impl S3StorageLayer {
     }
 
     /// Get the region from the client configuration
-    fn bucket_region(&self) -> Result<String, StorageLayerError> {
-        Ok(self
-            .client
+    fn bucket_region(&self) -> eyre::Result<String> {
+        self.client
             .config()
             .region()
-            .ok_or_else(|| dyn_error(MissingS3RegionError))?
-            .to_string())
+            .wrap_err("invalid server configuration (missing region)")
+            .map(|value| value.to_string())
     }
 }
 
@@ -87,12 +87,12 @@ fn is_default_region(bucket_region: &str) -> bool {
     bucket_region == DEFAULT_BUCKET_REGION
 }
 
-fn create_expires_at(expires_in: Duration) -> Result<DateTime<Utc>, StorageLayerError> {
+fn create_expires_at(expires_in: Duration) -> eyre::Result<DateTime<Utc>> {
     let time_delta =
-        TimeDelta::from_std(expires_in).map_err(|_| dyn_error(UnixTimeCalculationS3Error))?;
+        TimeDelta::from_std(expires_in).wrap_err("failed to calculate expiry timestamp")?;
     let expires_at = Utc::now()
         .checked_add_signed(time_delta)
-        .ok_or_else(|| dyn_error(UnixTimeCalculationS3Error))?;
+        .wrap_err("failed to calculate expiry timestamp")?;
     Ok(expires_at)
 }
 
@@ -103,7 +103,7 @@ fn map_upload_file_tag(tag: UploadFileTag) -> &'static str {
     }
 }
 
-fn cors_origins_rule(origins: Vec<String>) -> Result<CorsRule, StorageLayerError> {
+fn cors_origins_rule(origins: Vec<String>) -> eyre::Result<CorsRule> {
     CorsRule::builder()
         .allowed_headers("*")
         .allowed_methods("PUT")
@@ -111,21 +111,19 @@ fn cors_origins_rule(origins: Vec<String>) -> Result<CorsRule, StorageLayerError
         .set_expose_headers(Some(Vec::new()))
         .build()
         .inspect_err(|error| tracing::error!(?error, "failed to create cors rule"))
-        .map_err(dyn_error)
+        .map_err(eyre::Report::new)
 }
 
-fn cors_configuration(origins: Vec<String>) -> Result<CorsConfiguration, StorageLayerError> {
+fn cors_configuration(origins: Vec<String>) -> eyre::Result<CorsConfiguration> {
     let origins_rule = cors_origins_rule(origins)?;
     CorsConfiguration::builder()
         .cors_rules(origins_rule)
         .build()
         .inspect_err(|error| tracing::error!(?error, "failed to create cors config"))
-        .map_err(dyn_error)
+        .map_err(eyre::Report::new)
 }
 
-fn sqs_notification_configuration(
-    sqs_arn: &str,
-) -> Result<NotificationConfiguration, StorageLayerError> {
+fn sqs_notification_configuration(sqs_arn: &str) -> eyre::Result<NotificationConfiguration> {
     let queue_config = QueueConfiguration::builder()
         .queue_arn(sqs_arn)
         .events(aws_sdk_s3::types::Event::S3ObjectCreated)
@@ -133,7 +131,7 @@ fn sqs_notification_configuration(
         .inspect_err(|error| {
             tracing::error!(?error, "failed to create bucket notification queue config")
         })
-        .map_err(dyn_error)?;
+        .map_err(eyre::Report::new)?;
 
     Ok(NotificationConfiguration::builder()
         .queue_configurations(queue_config)
@@ -147,7 +145,7 @@ impl StorageBackend for S3StorageLayer {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn create_bucket(&self) -> Result<CreateBucketOutcome, StorageLayerError> {
+    async fn create_bucket(&self) -> eyre::Result<CreateBucketOutcome> {
         let bucket_region = self.bucket_region()?;
         let mut builder = self.client.create_bucket().bucket(&self.bucket_name);
 
@@ -172,7 +170,7 @@ impl StorageBackend for S3StorageLayer {
                     .is_some_and(|value| value.is_bucket_already_owned_by_you())
             })
             .inspect_err(|error| tracing::error!(?error, "failed to create bucket"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         // Bucket has already been created (Safe error)
         if result.is_err() {
@@ -184,7 +182,7 @@ impl StorageBackend for S3StorageLayer {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn bucket_exists(&self) -> Result<bool, StorageLayerError> {
+    async fn bucket_exists(&self) -> eyre::Result<bool> {
         let result = self
             .client
             .head_bucket()
@@ -193,13 +191,13 @@ impl StorageBackend for S3StorageLayer {
             .await
             // Handle not found error (In this case its an indicator and not an error)
             .accept_err_if(|error| error.is_no_such_bucket())
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         Ok(result.is_ok())
     }
 
     #[tracing::instrument(skip(self))]
-    async fn delete_bucket(&self) -> Result<(), StorageLayerError> {
+    async fn delete_bucket(&self) -> eyre::Result<()> {
         let result = self
             .client
             .delete_bucket()
@@ -210,7 +208,7 @@ impl StorageBackend for S3StorageLayer {
             // (This is not a failure and indicates the bucket is already deleted)
             .accept_err_if(DeleteBucketErrorExt::is_no_such_bucket)
             .inspect_err(|error| tracing::error!(?error, "failed to delete bucket"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         // Bucket doesn't exist
         if result.is_err() {
@@ -227,7 +225,7 @@ impl StorageBackend for S3StorageLayer {
         key: &str,
         body: Bytes,
         options: UploadFileOptions,
-    ) -> Result<(), StorageLayerError> {
+    ) -> eyre::Result<()> {
         let tagging = options
             .tags
             .map(|tags| tags.into_iter().map(map_upload_file_tag).join("&"));
@@ -243,7 +241,7 @@ impl StorageBackend for S3StorageLayer {
             .await
             //
             .inspect_err(|error| tracing::error!(?error, "failed to store file object"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         Ok(())
     }
@@ -253,12 +251,12 @@ impl StorageBackend for S3StorageLayer {
         &self,
         key: &str,
         size: i64,
-    ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError> {
+    ) -> eyre::Result<(PresignedRequest, DateTime<Utc>)> {
         let expiry_time_minutes = PRESIGNED_DEFAULT_EXPIRY_TIME_MINUTES;
 
         let expires_in_seconds = 60u64
             .checked_mul(expiry_time_minutes as u64)
-            .ok_or_else(|| dyn_error(UnixTimeCalculationS3Error))?;
+            .wrap_err("failed to calculate expiry timestamp")?;
         let expires_in = Duration::from_secs(expires_in_seconds);
         let expires_at = create_expires_at(expires_in)?;
 
@@ -267,7 +265,7 @@ impl StorageBackend for S3StorageLayer {
             .build()
             //
             .inspect_err(|error| tracing::error!(?error, "Failed to create presigned store config"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         let result = self
             .external_client()
@@ -281,7 +279,7 @@ impl StorageBackend for S3StorageLayer {
             .inspect_err(|error| {
                 tracing::error!(?error, "failed to create presigned store file object")
             })
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         Ok((map_presigned_request(result), expires_at))
     }
@@ -291,13 +289,13 @@ impl StorageBackend for S3StorageLayer {
         &self,
         key: &str,
         expires_in: Duration,
-    ) -> Result<(PresignedRequest, DateTime<Utc>), StorageLayerError> {
+    ) -> eyre::Result<(PresignedRequest, DateTime<Utc>)> {
         let expires_at = create_expires_at(expires_in)?;
         let config = PresigningConfig::expires_in(expires_in)
             .inspect_err(|error| {
                 tracing::error!(?error, "failed to create presigned download config")
             })
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         let result = self
             .external_client()
@@ -308,13 +306,13 @@ impl StorageBackend for S3StorageLayer {
             .await
             //
             .inspect_err(|error| tracing::error!(?error, "failed to create presigned download"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         Ok((map_presigned_request(result), expires_at))
     }
 
     #[tracing::instrument(skip(self))]
-    async fn add_bucket_notifications(&self, sqs_arn: &str) -> Result<(), StorageLayerError> {
+    async fn add_bucket_notifications(&self, sqs_arn: &str) -> eyre::Result<()> {
         let notify_config = sqs_notification_configuration(sqs_arn)?;
 
         // Connect the S3 bucket for file upload notifications
@@ -326,13 +324,13 @@ impl StorageBackend for S3StorageLayer {
             .await
             //
             .inspect_err(|error| tracing::error!(?error, "failed to add bucket notification queue"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         Ok(())
     }
 
     #[tracing::instrument(skip(self))]
-    async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> Result<(), StorageLayerError> {
+    async fn set_bucket_cors_origins(&self, origins: Vec<String>) -> eyre::Result<()> {
         let cors_config = cors_configuration(origins)?;
 
         let result = self
@@ -346,7 +344,7 @@ impl StorageBackend for S3StorageLayer {
             .accept_err_if(|error| error.is_not_implemented())
             //
             .inspect_err(|error| tracing::error!(?error, "failed to add bucket cors"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         if result.is_err() {
             tracing::warn!("storage s3 backend does not support PutBucketCors.. skipping..");
@@ -357,7 +355,7 @@ impl StorageBackend for S3StorageLayer {
     }
 
     #[tracing::instrument(skip(self))]
-    async fn delete_file(&self, key: &str) -> Result<(), StorageLayerError> {
+    async fn delete_file(&self, key: &str) -> eyre::Result<()> {
         let _result = self
             .client
             .delete_object()
@@ -370,13 +368,13 @@ impl StorageBackend for S3StorageLayer {
             .accept_err_if(|error| error.is_no_such_key())
             //
             .inspect_err(|error| tracing::error!(?error, "failed to delete file object"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         Ok(())
     }
 
     #[tracing::instrument(skip(self))]
-    async fn get_file(&self, key: &str) -> Result<FileStream, StorageLayerError> {
+    async fn get_file(&self, key: &str) -> eyre::Result<FileStream> {
         let object = self
             .client
             .get_object()
@@ -385,7 +383,7 @@ impl StorageBackend for S3StorageLayer {
             .send()
             .await
             .inspect_err(|error| tracing::error!(?error, "failed to get file storage object"))
-            .map_err(dyn_error)?;
+            .map_err(eyre::Report::new)?;
 
         let stream = FileStream::new(AwsFileStream::from(object.body));
         Ok(stream)
@@ -395,12 +393,12 @@ impl StorageBackend for S3StorageLayer {
     async fn get_pending_migrations(
         &self,
         applied_names: Vec<String>,
-    ) -> Result<Vec<String>, StorageLayerError> {
+    ) -> eyre::Result<Vec<String>> {
         Ok(get_pending_migrations(&applied_names))
     }
 
     #[tracing::instrument(skip(self))]
-    async fn apply_migration(&self, name: &str) -> Result<(), StorageLayerError> {
+    async fn apply_migration(&self, name: &str) -> eyre::Result<()> {
         apply_migration(self, name).await?;
         Ok(())
     }

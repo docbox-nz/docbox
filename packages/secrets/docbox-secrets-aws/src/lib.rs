@@ -9,19 +9,14 @@
 //! * `DOCBOX_SECRETS_ACCESS_KEY_ID` - Access key ID when using a custom secrets manager endpoint
 //! * `DOCBOX_SECRETS_ACCESS_KEY_SECRET` - Access key secret when using a custom secrets manager endpoint
 //!
-use crate::{Secret, SecretManagerError, SecretManagerImpl, SetSecretOutcome};
+
+use async_trait::async_trait;
 use aws_config::SdkConfig;
-use aws_sdk_secretsmanager::{
-    config::{Credentials, SharedCredentialsProvider},
-    error::SdkError,
-    operation::{
-        create_secret::CreateSecretError, delete_secret::DeleteSecretError,
-        get_secret_value::GetSecretValueError, update_secret::UpdateSecretError,
-    },
-};
+use aws_sdk_secretsmanager::config::{Credentials, SharedCredentialsProvider};
+use docbox_secrets::{Secret, SecretsManager, SetSecretOutcome};
+use eyre::Context;
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
-use thiserror::Error;
 
 type SecretsManagerClient = aws_sdk_secretsmanager::Client;
 
@@ -35,7 +30,7 @@ pub struct AwsSecretManagerConfig {
 
 impl AwsSecretManagerConfig {
     /// Load a [AwsSecretManagerConfig] from the current environment
-    pub fn from_env() -> Result<Self, AwsSecretsManagerConfigError> {
+    pub fn from_env() -> eyre::Result<Self> {
         let endpoint = AwsSecretsEndpoint::from_env()?;
         Ok(Self { endpoint })
     }
@@ -65,22 +60,6 @@ pub enum AwsSecretsEndpoint {
     },
 }
 
-/// Errors that could occur when loading the AWS configuration
-#[derive(Debug, Error)]
-pub enum AwsSecretsManagerConfigError {
-    /// Using a custom endpoint but didn't specify the access key ID
-    #[error(
-        "cannot use DOCBOX_SECRETS_ACCESS_KEY_ID without specifying DOCBOX_SECRETS_ACCESS_KEY_ID"
-    )]
-    MissingAccessKeyId,
-
-    /// Using a custom endpoint but didn't specify the access key secret
-    #[error(
-        "cannot use DOCBOX_SECRETS_ACCESS_KEY_SECRET without specifying DOCBOX_SECRETS_ACCESS_KEY_SECRET"
-    )]
-    MissingAccessKeySecret,
-}
-
 impl Debug for AwsSecretsEndpoint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -95,14 +74,14 @@ impl Debug for AwsSecretsEndpoint {
 
 impl AwsSecretsEndpoint {
     /// Load a [SecretsEndpoint] from the current environment
-    pub fn from_env() -> Result<Self, AwsSecretsManagerConfigError> {
+    pub fn from_env() -> eyre::Result<Self> {
         match std::env::var("DOCBOX_SECRETS_ENDPOINT") {
             // Using a custom secrets endpoint
             Ok(endpoint_url) => {
                 let access_key_id = std::env::var("DOCBOX_SECRETS_ACCESS_KEY_ID")
-                    .map_err(|_| AwsSecretsManagerConfigError::MissingAccessKeyId)?;
+                    .wrap_err("cannot use DOCBOX_SECRETS_ACCESS_KEY_ID without specifying DOCBOX_SECRETS_ACCESS_KEY_ID")?;
                 let access_key_secret = std::env::var("DOCBOX_SECRETS_ACCESS_KEY_SECRET")
-                    .map_err(|_| AwsSecretsManagerConfigError::MissingAccessKeySecret)?;
+                    .wrap_err("cannot use DOCBOX_SECRETS_ACCESS_KEY_SECRET without specifying DOCBOX_SECRETS_ACCESS_KEY_SECRET")?;
 
                 Ok(AwsSecretsEndpoint::Custom {
                     endpoint: endpoint_url,
@@ -146,28 +125,10 @@ impl AwsSecretManager {
     }
 }
 
-/// Errors that could occur when working with AWS secret manager
-#[derive(Debug, Error)]
-pub enum AwsSecretError {
-    /// Failed to get a secret value
-    #[error("failed to get secret value")]
-    GetSecretValue(SdkError<GetSecretValueError>),
-
-    /// Failed to create a secret
-    #[error("failed to create secret")]
-    CreateSecret(SdkError<CreateSecretError>),
-
-    /// Failed to delete a secret
-    #[error("failed to delete secret")]
-    DeleteSecret(SdkError<DeleteSecretError>),
-
-    /// Failed to update a secret
-    #[error("failed to update secret")]
-    UpdateSecret(SdkError<UpdateSecretError>),
-}
-
-impl SecretManagerImpl for AwsSecretManager {
-    async fn get_secret(&self, name: &str) -> Result<Option<super::Secret>, SecretManagerError> {
+#[async_trait]
+impl SecretsManager for AwsSecretManager {
+    #[tracing::instrument(skip(self))]
+    async fn get_secret(&self, name: &str) -> eyre::Result<Option<Secret>> {
         let result = match self.client.get_secret_value().secret_id(name).send().await {
             Ok(value) => value,
             Err(error) => {
@@ -179,7 +140,7 @@ impl SecretManagerImpl for AwsSecretManager {
                 }
 
                 tracing::error!(?error, "failed to get secret value");
-                return Err(AwsSecretError::GetSecretValue(error).into());
+                return Err(eyre::Report::new(error));
             }
         };
 
@@ -194,15 +155,13 @@ impl SecretManagerImpl for AwsSecretManager {
         Ok(None)
     }
 
-    async fn has_secret(&self, name: &str) -> Result<bool, SecretManagerError> {
+    #[tracing::instrument(skip(self))]
+    async fn has_secret(&self, name: &str) -> eyre::Result<bool> {
         self.get_secret(name).await.map(|value| value.is_some())
     }
 
-    async fn set_secret(
-        &self,
-        name: &str,
-        value: &str,
-    ) -> Result<SetSecretOutcome, SecretManagerError> {
+    #[tracing::instrument(skip(self, value))]
+    async fn set_secret(&self, name: &str, value: &str) -> eyre::Result<SetSecretOutcome> {
         let error = match self
             .client
             .create_secret()
@@ -228,19 +187,18 @@ impl SecretManagerImpl for AwsSecretManager {
                 .secret_id(name)
                 .send()
                 .await
-                .map_err(|error| {
-                    tracing::error!(?error, "failed to update secret");
-                    AwsSecretError::UpdateSecret(error)
-                })?;
+                .inspect_err(|error| tracing::error!(?error, "failed to update secret"))
+                .wrap_err("failed to update secret")?;
 
             return Ok(SetSecretOutcome::Updated);
         }
 
         tracing::error!(?error, "failed to create secret");
-        Err(AwsSecretError::CreateSecret(error).into())
+        Err(eyre::Report::new(error))
     }
 
-    async fn delete_secret(&self, name: &str, force: bool) -> Result<(), SecretManagerError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_secret(&self, name: &str, force: bool) -> eyre::Result<()> {
         let error = match self
             .client
             .delete_secret()
@@ -263,6 +221,10 @@ impl SecretManagerImpl for AwsSecretManager {
         }
 
         tracing::error!(?error, "failed to create secret");
-        Err(AwsSecretError::DeleteSecret(error).into())
+        Err(eyre::Report::new(error))
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SecretsManager> {
+        Box::new(self.clone())
     }
 }

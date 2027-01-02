@@ -10,6 +10,8 @@ members = [
   "packages/database/docbox-database",
   "packages/database/docbox-database-test-supports",
   "packages/secrets/docbox-secrets",
+  "packages/secrets/docbox-secrets-aws",
+  "packages/secrets/docbox-secrets-memory",
   "packages/secrets/docbox-secrets-test-supports",
   "packages/storage/docbox-storage",
   "packages/storage/docbox-storage-s3",
@@ -45,6 +47,8 @@ docbox-search-test-supports = { path = "packages/search/docbox-search-test-suppo
 
 # Secret management
 docbox-secrets = { version = "0.6.0", path = "packages/secrets/docbox-secrets" }
+docbox-secrets-aws = { version = "0.1.0", path = "packages/secrets/docbox-secrets-aws" }
+docbox-secrets-memory = { version = "0.1.0", path = "packages/secrets/docbox-secrets-memory" }
 docbox-secrets-test-supports = { path = "packages/secrets/docbox-secrets-test-supports" }
 
 # Storage access
@@ -93,6 +97,7 @@ serde_with = "3.16.1"
 
 # Error handling
 thiserror = "2.0.18"
+eyre = "0.6.14"
 
 # Mime types, parsing, extension guessing, reverse mime lookup
 mime = "0.3.17"

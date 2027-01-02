@@ -3,14 +3,16 @@ use crate::{
     password::random_password,
     root::migrate_root::{MigrateRootError, migrate_root},
 };
-use docbox_core::database::{
-    DbErr, DbPool, DbResult, ROOT_DATABASE_NAME, ROOT_DATABASE_ROLE_NAME,
-    create::{create_database, create_restricted_role, create_restricted_role_aws_iam},
-    models::tenant::Tenant,
-    sqlx::types::Uuid,
-    utils::DatabaseErrorExt,
+use docbox_core::{
+    database::{
+        DbErr, DbPool, DbResult, ROOT_DATABASE_NAME, ROOT_DATABASE_ROLE_NAME,
+        create::{create_database, create_restricted_role, create_restricted_role_aws_iam},
+        models::tenant::Tenant,
+        sqlx::types::Uuid,
+        utils::DatabaseErrorExt,
+    },
+    secrets::SecretsManager,
 };
-use docbox_core::secrets::{SecretManager, SecretManagerError};
 use serde_json::json;
 use thiserror::Error;
 
@@ -38,7 +40,7 @@ pub enum InitializeError {
     SerializeSecret(serde_json::Error),
 
     #[error("failed to create root secret: {0}")]
-    CreateRootSecret(SecretManagerError),
+    CreateRootSecret(eyre::Report),
 
     #[error("error creating tenants table: {0}")]
     CreateTenantsTable(DbErr),
@@ -83,7 +85,7 @@ pub async fn is_initialized(db_provider: &impl DatabaseProvider) -> DbResult<boo
 #[tracing::instrument(skip(db_provider, secrets))]
 pub async fn initialize(
     db_provider: &impl DatabaseProvider,
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     root_secret_name: &str,
 ) -> Result<(), InitializeError> {
     let db_docbox = initialize_root_database(db_provider).await?;
@@ -194,7 +196,7 @@ pub async fn initialize_root_role_aws_iam(
 /// Initializes and stores the secret for the root database access
 #[tracing::instrument(skip(secrets, root_role_password))]
 pub async fn initialize_root_secret(
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     root_secret_name: &str,
     root_role_name: &str,
     root_role_password: &str,

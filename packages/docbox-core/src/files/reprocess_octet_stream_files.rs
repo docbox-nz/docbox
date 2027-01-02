@@ -27,7 +27,7 @@ use docbox_processing::{
     process_file,
 };
 use docbox_search::TenantSearchIndex;
-use docbox_storage::{StorageBackend, StorageLayerError};
+use docbox_storage::StorageBackend;
 use futures::{StreamExt, future::BoxFuture};
 use mime::Mime;
 use std::{ops::DerefMut, time::Duration};
@@ -142,7 +142,7 @@ pub enum ProcessFileError {
     CommitTransaction,
 
     #[error(transparent)]
-    Storage(#[from] StorageLayerError),
+    Storage(#[from] eyre::Report),
 
     #[error(transparent)]
     Process(#[from] ProcessingError),

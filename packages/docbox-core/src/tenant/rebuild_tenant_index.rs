@@ -13,7 +13,7 @@ use docbox_search::{
     SearchError, TenantSearchIndex,
     models::{DocumentPage, SearchIndexData, SearchIndexType},
 };
-use docbox_storage::{StorageBackend, StorageLayerError};
+use docbox_storage::StorageBackend;
 use futures::{StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use std::{str::FromStr, string::FromUtf8Error};
 use thiserror::Error;
@@ -301,7 +301,7 @@ pub enum PdfCompatibleRebuildError {
     Database(#[from] DbErr),
 
     #[error(transparent)]
-    Storage(#[from] StorageLayerError),
+    Storage(#[from] eyre::Report),
 
     #[error(transparent)]
     InvalidTextContent(#[from] FromUtf8Error),

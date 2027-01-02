@@ -13,8 +13,9 @@ use docbox_http::{
         aws::{SqsClient, aws_config},
         database::{DatabasePoolCache, DatabasePoolCacheConfig},
         events::{EventPublisherFactory, sqs::SqsEventPublisherFactory},
-        factories::storage::{
-            StorageLayerFactoryConfig, create_storage_backend_factory_from_config,
+        factories::{
+            secrets::{SecretsManagerConfig, create_secrets_manager_from_config},
+            storage::{StorageLayerFactoryConfig, create_storage_backend_factory_from_config},
         },
         links::resolve_website::{ResolveWebsiteConfig, ResolveWebsiteService},
         notifications::{
@@ -26,7 +27,6 @@ use docbox_http::{
             office::{OfficeConverter, OfficeConverterConfig, OfficeProcessingLayer},
         },
         search::{SearchIndexFactory, SearchIndexFactoryConfig},
-        secrets::{SecretManager, SecretsManagerConfig},
         storage::StorageBackendFactory,
         tenant::tenant_cache::TenantCache,
         web_scraper::{WebsiteMetaService, WebsiteMetaServiceConfig},
@@ -37,7 +37,6 @@ use docbox_http::{
 };
 use logging::init_logging;
 use std::{
-    error::Error,
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     sync::Arc,
 };
@@ -58,7 +57,7 @@ const DEFAULT_SERVER_ADDRESS_HTTP: SocketAddr =
 const DEFAULT_SERVER_ADDRESS_HTTPS: SocketAddr =
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 8443));
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> eyre::Result<()> {
     _ = dotenvy::dotenv();
 
     tokio::runtime::Builder::new_multi_thread()
@@ -83,7 +82,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
 }
 
-async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
+async fn server(aws_config: SdkConfig) -> eyre::Result<()> {
     let max_file_size_bytes = match std::env::var("DOCBOX_MAX_FILE_SIZE_BYTES") {
         Ok(value) => value.parse::<i32>()?,
         // Default max file size in bytes (100MB)
@@ -102,7 +101,7 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
 
     // Create secrets manager
     let secrets_config = SecretsManagerConfig::from_env()?;
-    let secrets = SecretManager::from_config(&aws_config, secrets_config);
+    let secrets = create_secrets_manager_from_config(&aws_config, secrets_config);
 
     // Load database credentials
     let db_pool_config = DatabasePoolCacheConfig::from_env()?;
@@ -114,7 +113,7 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
     let db_cache = Arc::new(DatabasePoolCache::from_config(
         aws_config.clone(),
         db_pool_config,
-        secrets.clone(),
+        secrets.boxed_clone(),
     ));
 
     // Create the SQS client
@@ -131,10 +130,7 @@ async fn server(aws_config: SdkConfig) -> Result<(), Box<dyn Error>> {
         SearchIndexFactory::from_config(&aws_config, secrets, db_cache.clone(), search_config)?;
 
     // Setup storage factory
-    let storage_factory_config = match StorageLayerFactoryConfig::from_env() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
+    let storage_factory_config = StorageLayerFactoryConfig::from_env()?;
     let storage_factory: Arc<dyn StorageBackendFactory> = Arc::from(
         create_storage_backend_factory_from_config(&aws_config, storage_factory_config),
     );

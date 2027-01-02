@@ -15,8 +15,8 @@ use docbox_core::{
         utils::DatabaseErrorExt,
     },
     search::{SearchError, SearchIndexFactory, TenantSearchIndex},
-    secrets::{SecretManager, SecretManagerError},
-    storage::{CreateBucketOutcome, StorageBackend, StorageBackendFactory, StorageLayerError},
+    secrets::SecretsManager,
+    storage::{CreateBucketOutcome, StorageBackend, StorageBackendFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use serde::{Deserialize, Serialize};
@@ -61,7 +61,7 @@ pub enum CreateTenantError {
 
     /// Failed to create the secret
     #[error("failed to create tenant secret: {0}")]
-    CreateTenantSecret(SecretManagerError),
+    CreateTenantSecret(eyre::Report),
 
     /// Tenant already exists
     #[error("tenant already exists")]
@@ -69,15 +69,15 @@ pub enum CreateTenantError {
 
     /// Failed to create the storage bucket
     #[error("failed to create tenant storage bucket: {0}")]
-    CreateStorageBucket(StorageLayerError),
+    CreateStorageBucket(eyre::Report),
 
     /// Failed to setup the S3 bucket CORS rules
     #[error("failed to setup s3 notification rules: {0}")]
-    SetupS3Notifications(StorageLayerError),
+    SetupS3Notifications(eyre::Report),
 
     /// Failed to setup the storage bucket CORS rules
     #[error("failed to setup storage origin rules rules: {0}")]
-    SetupStorageOrigins(StorageLayerError),
+    SetupStorageOrigins(eyre::Report),
 
     /// Failed to create the search index
     #[error("failed to create tenant search index: {0}")]
@@ -140,7 +140,7 @@ pub struct CreateTenantConfig {
 struct CreateTenantRollbackData {
     search_index: Option<TenantSearchIndex>,
     storage: Option<Arc<dyn StorageBackend>>,
-    secret: Option<(SecretManager, String)>,
+    secret: Option<(Box<dyn SecretsManager>, String)>,
     database: Option<String>,
     db_role: Option<String>,
 }
@@ -219,7 +219,7 @@ pub async fn create_tenant(
     db_provider: &impl DatabaseProvider,
     search_factory: &SearchIndexFactory,
     storage_factory: &dyn StorageBackendFactory,
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     config: CreateTenantConfig,
 ) -> Result<Tenant, CreateTenantError> {
     let mut rollback = CreateTenantRollbackData::default();
@@ -248,7 +248,7 @@ async fn create_tenant_inner(
     db_provider: &impl DatabaseProvider,
     search_factory: &SearchIndexFactory,
     storage_factory: &dyn StorageBackendFactory,
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     config: CreateTenantConfig,
     rollback: &mut CreateTenantRollbackData,
 ) -> Result<Tenant, CreateTenantError> {
@@ -515,9 +515,9 @@ async fn initialize_tenant_db_role_aws_iam(
 /// (Used to warn against duplicate creation when performing validation)
 #[tracing::instrument(skip(secrets))]
 pub async fn is_tenant_database_role_secret_existing(
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     secret_name: &str,
-) -> Result<bool, SecretManagerError> {
+) -> eyre::Result<bool> {
     secrets
         .get_secret(secret_name)
         .await
@@ -527,7 +527,7 @@ pub async fn is_tenant_database_role_secret_existing(
 /// Initializes and stores the secret for the tenant database access
 #[tracing::instrument(skip(secrets, role_password, rollback))]
 async fn initialize_tenant_db_secret(
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     secret_name: &str,
     role_name: &str,
     role_password: &str,
@@ -553,7 +553,7 @@ async fn initialize_tenant_db_secret(
         .await
         .map_err(CreateTenantError::CreateTenantSecret)?;
 
-    rollback.secret = Some((secrets.clone(), secret_name.to_string()));
+    rollback.secret = Some((secrets.boxed_clone(), secret_name.to_string()));
 
     Ok(())
 }

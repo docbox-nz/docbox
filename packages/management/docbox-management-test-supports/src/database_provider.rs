@@ -5,7 +5,7 @@ use docbox_database_test_supports::{
     test_database_pool_config,
 };
 use docbox_management::{
-    core::secrets::SecretManager,
+    core::secrets::SecretsManager,
     database::{DatabasePoolCache, DatabaseProvider, DbPool, DbResult},
 };
 use docbox_secrets_test_supports::aws::test_sdk_config;
@@ -29,7 +29,7 @@ impl DatabaseProvider for TestDatabaseProvider {
 
 /// Creates and stores a root database secret
 pub async fn create_root_database_secret(
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     root_secret_name: &str,
     username: &str,
     password: &str,
@@ -45,7 +45,7 @@ pub async fn create_root_database_secret(
 }
 
 pub async fn create_test_database_pool_cache(
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     db_container: &DatabaseContainer,
 ) -> Arc<DatabasePoolCache> {
     let root_secret_name = "test-docbox-root";
@@ -56,6 +56,6 @@ pub async fn create_test_database_pool_cache(
     let pool_config = test_database_pool_config(db_container, root_secret_name.to_string()).await;
     let aws_config = test_sdk_config();
 
-    let pool = DatabasePoolCache::from_config(aws_config, pool_config, secrets.clone());
+    let pool = DatabasePoolCache::from_config(aws_config, pool_config, secrets.boxed_clone());
     Arc::new(pool)
 }

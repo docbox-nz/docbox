@@ -49,3 +49,4 @@ features = ["rustls-tls", "aws-auth"]
 tokio = { workspace = true, features = ["macros"] }
 docbox-search-test-supports.workspace = true
 docbox-database-test-supports.workspace = true
+docbox-secrets-memory.workspace = true

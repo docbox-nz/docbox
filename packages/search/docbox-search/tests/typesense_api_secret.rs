@@ -2,7 +2,8 @@ use docbox_database_test_supports::test_tenant;
 use docbox_search_test_supports::typesense::{
     TEST_API_KEY, test_typesense_container, test_typesense_search_factory_with_secrets,
 };
-use docbox_secrets::{Secret, SecretManager, memory::MemorySecretManager};
+use docbox_secrets::{Secret, SecretsManager};
+use docbox_secrets_memory::MemorySecretManager;
 use std::collections::HashMap;
 
 /// Tests that a typesense API key can be loaded from a secrets manager
@@ -22,7 +23,7 @@ async fn test_typesense_api_secret() {
         .collect::<HashMap<_, _>>(),
         None,
     );
-    let secrets: SecretManager = SecretManager::Memory(memory);
+    let secrets: Box<dyn SecretsManager> = Box::new(memory);
 
     let search = test_typesense_search_factory_with_secrets(
         &container,

@@ -23,7 +23,7 @@ pub async fn create_docbox_postgres_search_tenant(config: CreateTenantConfig) ->
     let storage = test_storage_factory(&storage_container).await;
 
     let db_container = Arc::new(test_database_container().await);
-    let db_pool = create_test_database_pool_cache(&secrets, &db_container).await;
+    let db_pool = create_test_database_pool_cache(secrets.as_ref(), &db_container).await;
 
     let search =
         DatabaseSearchIndexFactory::from_config(db_pool, DatabaseSearchConfig::default()).unwrap();

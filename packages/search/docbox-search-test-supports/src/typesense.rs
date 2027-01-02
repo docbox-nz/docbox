@@ -8,7 +8,8 @@ use docbox_search::{
     SearchIndexFactory, TenantSearchIndex, TypesenseApiKey, TypesenseIndexFactory,
     TypesenseSearchConfig,
 };
-use docbox_secrets::{SecretManager, memory::MemorySecretManager};
+use docbox_secrets::SecretsManager;
+use docbox_secrets_memory::MemorySecretManager;
 use testcontainers::{
     ContainerAsync, GenericImage, ImageExt,
     core::{IntoContainerPort, WaitFor, wait::HttpWaitStrategy},
@@ -40,7 +41,7 @@ pub async fn test_typesense_container() -> TypesenseContainer {
 /// Create a new search factory based on the provided Typesense container
 pub async fn test_typesense_search_factory_with_secrets(
     container: &TypesenseContainer,
-    secrets: SecretManager,
+    secrets: Box<dyn SecretsManager>,
     api_key: Option<TypesenseApiKey>,
     api_key_secret_name: Option<String>,
 ) -> SearchIndexFactory {
@@ -61,7 +62,7 @@ pub async fn test_typesense_search_factory_with_secrets(
 
 /// Create a new search factory based on the provided Typesense container
 pub async fn test_typesense_search_factory(container: &TypesenseContainer) -> SearchIndexFactory {
-    let secrets = SecretManager::Memory(MemorySecretManager::default());
+    let secrets: Box<dyn SecretsManager> = Box::new(MemorySecretManager::default());
     test_typesense_search_factory_with_secrets(
         container,
         secrets,

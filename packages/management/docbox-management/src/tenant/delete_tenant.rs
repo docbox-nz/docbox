@@ -12,8 +12,8 @@ use docbox_core::{
     document_box::delete_document_box::{DeleteDocumentBoxError, delete_document_box},
     events::{EventPublisherFactory, TenantEventPublisher},
     search::{SearchError, SearchIndexFactory, TenantSearchIndex},
-    secrets::{SecretManager, SecretManagerError},
-    storage::{StorageBackend, StorageBackendFactory, StorageLayerError},
+    secrets::{SecretsManager, parsed_secret},
+    storage::{StorageBackend, StorageBackendFactory},
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use futures::{StreamExt, TryStreamExt};
@@ -39,7 +39,7 @@ pub enum DeleteTenantError {
     DeleteDocumentBox(DeleteDocumentBoxError),
 
     #[error("failed to delete storage bucket: {0}")]
-    DeleteBucket(StorageLayerError),
+    DeleteBucket(eyre::Report),
 
     #[error("failed to delete search index: {0}")]
     DeleteSearch(SearchError),
@@ -51,10 +51,10 @@ pub enum DeleteTenantError {
     DeleteDatabaseRole(DbErr),
 
     #[error("failed to get database secret: {0}")]
-    GetDatabaseSecret(SecretManagerError),
+    GetDatabaseSecret(eyre::Report),
 
     #[error("failed to delete database secret: {0}")]
-    DeleteDatabaseSecret(SecretManagerError),
+    DeleteDatabaseSecret(eyre::Report),
 }
 
 /// Number of document boxes to load in each database round trip
@@ -100,7 +100,7 @@ pub async fn delete_tenant(
     search_factory: &SearchIndexFactory,
     storage_factory: &dyn StorageBackendFactory,
     events: &EventPublisherFactory,
-    secrets: &SecretManager,
+    secrets: &dyn SecretsManager,
     config: DeleteTenant,
 ) -> Result<(), DeleteTenantError> {
     let db_docbox = db_provider
@@ -165,7 +165,7 @@ pub async fn delete_tenant(
         }
 
         if let Some(db_secret_name) = tenant.db_secret_name.as_ref() {
-            let db_secret = match secrets.parsed_secret::<DbSecrets>(db_secret_name).await {
+            let db_secret = match parsed_secret::<DbSecrets>(secrets, db_secret_name).await {
                 Ok(value) => value,
                 Err(error) => {
                     tracing::error!(?error, "failed to get tenant database secret");

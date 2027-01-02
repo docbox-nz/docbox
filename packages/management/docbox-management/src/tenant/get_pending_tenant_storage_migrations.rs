@@ -4,7 +4,7 @@ use docbox_core::{
         DbErr, ROOT_DATABASE_NAME,
         models::{tenant::Tenant, tenant_migration::TenantMigration},
     },
-    storage::{StorageBackendFactory, StorageLayerError},
+    storage::StorageBackendFactory,
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use thiserror::Error;
@@ -15,7 +15,7 @@ pub enum GetPendingTenantMigrationsError {
     Database(#[from] DbErr),
 
     #[error("failed to apply migration: {0}")]
-    GetPendingMigrations(StorageLayerError),
+    GetPendingMigrations(eyre::Report),
 }
 
 #[tracing::instrument(skip(db_provider, storage_factory))]

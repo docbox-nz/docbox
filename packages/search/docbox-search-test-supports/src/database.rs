@@ -9,15 +9,16 @@ use docbox_database_test_supports::{
 use docbox_search::{
     DatabaseSearchConfig, DatabaseSearchIndexFactory, SearchIndexFactory, TenantSearchIndex,
 };
-use docbox_secrets::memory::MemorySecretManager;
+use docbox_secrets::SecretsManager;
+use docbox_secrets_memory::MemorySecretManager;
 
 use crate::test_apply_search_index_migrations;
 
 pub async fn test_tenant_database_prepare() -> (DatabaseContainer, Arc<DatabasePoolCache>) {
     let db_container: DatabaseContainer = test_database_container().await;
-    let secrets = docbox_secrets::SecretManager::Memory(MemorySecretManager::default());
+    let secrets: Box<dyn SecretsManager> = Box::new(MemorySecretManager::default());
     let pool: Arc<DatabasePoolCache> =
-        create_test_database_pool_cache(&secrets, &db_container).await;
+        create_test_database_pool_cache(secrets.as_ref(), &db_container).await;
 
     (db_container, pool)
 }

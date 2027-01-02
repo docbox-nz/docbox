@@ -1,5 +1,5 @@
 use aws_config::SdkConfig;
-use docbox_storage::{StorageBackendError, StorageBackendFactory, map_box_error};
+use docbox_storage::StorageBackendFactory;
 use docbox_storage_s3::{S3StorageLayerFactory, S3StorageLayerFactoryConfig};
 use serde::{Deserialize, Serialize};
 
@@ -19,10 +19,8 @@ impl Default for StorageLayerFactoryConfig {
 
 impl StorageLayerFactoryConfig {
     /// Load the configuration from the current environment variables
-    pub fn from_env() -> Result<Self, Box<dyn StorageBackendError>> {
-        S3StorageLayerFactoryConfig::from_env()
-            .map(Self::S3)
-            .map_err(map_box_error)
+    pub fn from_env() -> eyre::Result<Self> {
+        S3StorageLayerFactoryConfig::from_env().map(Self::S3)
     }
 }
 

@@ -32,7 +32,7 @@ use aws_sigv4::{
     http_request::{SignableBody, SignableRequest, SigningError, SigningSettings, sign},
     sign::v4::signing_params,
 };
-use docbox_secrets::{SecretManager, SecretManagerError};
+use docbox_secrets::{SecretsManager, parsed_secret};
 use moka::{future::Cache, policy::EvictionPolicy};
 use serde::{Deserialize, Serialize};
 use sqlx::{
@@ -328,7 +328,7 @@ pub struct DatabasePoolCache {
     connect_info_cache: Cache<String, DbSecrets>,
 
     /// Secrets manager access to load credentials
-    secrets_manager: SecretManager,
+    secrets_manager: Box<dyn SecretsManager>,
 
     /// Max connections per tenant database pool
     max_connections: u32,
@@ -352,7 +352,7 @@ pub enum DbConnectErr {
     MissingCredentials,
 
     #[error(transparent)]
-    SecretsManager(Box<SecretManagerError>),
+    SecretsManager(eyre::Report),
 
     #[error(transparent)]
     Db(#[from] DbErr),
@@ -386,7 +386,7 @@ impl DatabasePoolCache {
     pub fn from_config(
         aws_config: aws_config::SdkConfig,
         config: DatabasePoolCacheConfig,
-        secrets_manager: SecretManager,
+        secrets_manager: Box<dyn SecretsManager>,
     ) -> Self {
         let mut pool_timeout = Duration::from_secs(config.cache_duration.unwrap_or(60 * 60 * 48));
         let cache_duration = Duration::from_secs(config.cache_duration.unwrap_or(60 * 60 * 48));
@@ -440,8 +440,8 @@ impl DatabasePoolCache {
         }
     }
 
-    pub fn secrets_manager(&self) -> &SecretManager {
-        &self.secrets_manager
+    pub fn secrets_manager(&self) -> &dyn SecretsManager {
+        self.secrets_manager.as_ref()
     }
 
     /// Request a database pool for the root database
@@ -575,11 +575,9 @@ impl DatabasePoolCache {
         }
 
         // Load new credentials
-        let credentials = self
-            .secrets_manager
-            .parsed_secret::<DbSecrets>(secret_name)
+        let credentials = parsed_secret::<DbSecrets>(self.secrets_manager.as_ref(), secret_name)
             .await
-            .map_err(|err| DbConnectErr::SecretsManager(Box::new(err)))?
+            .map_err(DbConnectErr::SecretsManager)?
             .ok_or(DbConnectErr::MissingCredentials)?;
 
         // Cache the credential

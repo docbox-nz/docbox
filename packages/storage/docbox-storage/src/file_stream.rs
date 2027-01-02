@@ -2,9 +2,9 @@
 //!
 //! Stream of bytes type for file responses
 
-use crate::StorageLayerError;
 use bytes::{Buf, Bytes};
 use bytes_utils::SegmentedBuf;
+use eyre::Context;
 use futures::{Stream, StreamExt};
 use std::{fmt::Debug, pin::Pin};
 
@@ -42,14 +42,13 @@ impl Stream for FileStream {
 
 impl FileStream {
     /// Collect the stream to completion as a single [Bytes] buffer
-    pub async fn collect_bytes(mut self) -> Result<Bytes, StorageLayerError> {
+    pub async fn collect_bytes(mut self) -> eyre::Result<Bytes> {
         let mut output = SegmentedBuf::new();
 
         while let Some(result) = self.next().await {
-            let chunk = result.map_err(|error| {
-                tracing::error!(?error, "failed to collect file stream bytes");
-                StorageLayerError::CollectBytes
-            })?;
+            let chunk = result
+                .inspect_err(|error| tracing::error!(?error, "failed to collect file stream bytes"))
+                .wrap_err("failed to collect file stream bytes")?;
 
             output.push(chunk);
         }

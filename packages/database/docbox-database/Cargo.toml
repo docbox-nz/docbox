@@ -18,6 +18,7 @@ tokio = { workspace = true, features = ["macros"] }
 
 # Error handling
 thiserror.workspace = true
+eyre.workspace = true
 
 # Serialization and JSON
 serde.workspace = true

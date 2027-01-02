@@ -25,6 +25,7 @@ tracing.workspace = true
 
 # Error handling
 thiserror.workspace = true
+eyre.workspace = true
 
 # AWS configuration
 aws-config.workspace = true

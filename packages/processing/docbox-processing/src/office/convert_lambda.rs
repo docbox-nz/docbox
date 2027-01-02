@@ -21,8 +21,7 @@ use aws_config::SdkConfig;
 use bytes::Bytes;
 use docbox_database::sqlx::types::Uuid;
 use docbox_storage::{
-    StorageBackend, StorageBackendFactory, StorageLayerError, StorageLayerOptions,
-    UploadFileOptions,
+    StorageBackend, StorageBackendFactory, StorageLayerOptions, UploadFileOptions,
 };
 use office_convert_lambda_client::{ConvertError, OfficeConvertLambda, OfficeConvertLambdaOptions};
 use serde::{Deserialize, Serialize};
@@ -105,7 +104,7 @@ pub struct OfficeConverterLambda {
 pub enum OfficeConvertLambdaError {
     /// Error on the storage layer
     #[error(transparent)]
-    Storage(#[from] StorageLayerError),
+    Storage(eyre::Report),
 
     /// Error when converting
     #[error(transparent)]

@@ -1,11 +1,11 @@
 use aws_config::SdkConfig;
 use docbox_core::{
-    factories::storage::StorageLayerFactoryConfig,
-    search::SearchIndexFactoryConfig,
-    secrets::{
-        SecretManager, SecretManagerError, SecretsManagerConfig,
-        aws::{AwsSecretManagerConfig, AwsSecretsManagerConfigError},
+    factories::{
+        secrets::{SecretsManagerConfig, create_secrets_manager_from_config},
+        storage::StorageLayerFactoryConfig,
     },
+    search::SearchIndexFactoryConfig,
+    secrets::parsed_secret,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -72,10 +72,10 @@ pub struct ServerConfigData {
 #[derive(Debug, Error)]
 pub enum ServerConfigDataSecretError {
     #[error("failed to load secret manager from env: {0}")]
-    SecretManager(AwsSecretsManagerConfigError),
+    SecretManager(eyre::Report),
 
     #[error("failed to load secret: {0}")]
-    Secret(SecretManagerError),
+    Secret(eyre::Report),
 
     #[error("secret not found")]
     SecretNotFound,
@@ -86,16 +86,11 @@ pub async fn load_server_config_data_secret(
     aws_config: &SdkConfig,
     secret_name: &str,
 ) -> Result<ServerConfigData, ServerConfigDataSecretError> {
-    let secrets = SecretManager::from_config(
-        aws_config,
-        SecretsManagerConfig::Aws(
-            AwsSecretManagerConfig::from_env()
-                .map_err(ServerConfigDataSecretError::SecretManager)?,
-        ),
-    );
+    let config =
+        SecretsManagerConfig::from_env().map_err(ServerConfigDataSecretError::SecretManager)?;
+    let secrets = create_secrets_manager_from_config(aws_config, config);
 
-    secrets
-        .parsed_secret(secret_name)
+    parsed_secret(secrets.as_ref(), secret_name)
         .await
         .map_err(ServerConfigDataSecretError::Secret)?
         .ok_or(ServerConfigDataSecretError::SecretNotFound)

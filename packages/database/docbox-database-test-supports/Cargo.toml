@@ -13,6 +13,7 @@ readme.workspace = true
 docbox-database.workspace = true
 
 docbox-secrets.workspace = true
+docbox-secrets-memory.workspace = true
 docbox-secrets-test-supports.workspace = true
 
 testcontainers.workspace = true

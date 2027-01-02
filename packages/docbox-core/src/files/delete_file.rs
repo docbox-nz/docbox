@@ -11,7 +11,7 @@ use docbox_database::{
     },
 };
 use docbox_search::{SearchError, TenantSearchIndex};
-use docbox_storage::{StorageBackend, StorageLayerError};
+use docbox_storage::StorageBackend;
 use futures::{StreamExt, stream::FuturesUnordered};
 use thiserror::Error;
 
@@ -27,11 +27,11 @@ pub enum DeleteFileError {
 
     /// Failed to remove file from storage
     #[error("failed to remove file from storage: {0}")]
-    DeleteFileStorage(StorageLayerError),
+    DeleteFileStorage(eyre::Report),
 
     /// Failed to remove generated file from storage
     #[error("failed to remove generated file from storage: {0}")]
-    DeleteGeneratedFileStorage(StorageLayerError),
+    DeleteGeneratedFileStorage(eyre::Report),
 }
 
 /// Deletes a file and all associated generated files.

@@ -1,6 +1,5 @@
 use docbox_core::{
     database::{DbErr, models::tenant::Tenant, sqlx::types::Uuid},
-    storage::StorageLayerError,
     tenant::tenant_options_ext::TenantOptionsExt,
 };
 use docbox_management_interface::{
@@ -40,7 +39,7 @@ impl DocboxServiceError for ManagementDbErr {}
 
 #[derive(Debug, Error)]
 #[error(transparent)]
-pub struct ManagementStorageLayerErr(StorageLayerError);
+pub struct ManagementStorageLayerErr(eyre::Report);
 
 impl DocboxServiceError for ManagementStorageLayerErr {}
 
@@ -129,7 +128,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
         } else if let Some(root_secret_name) = self.config.database.root_secret_name.as_ref() {
             crate::root::initialize::initialize(
                 &self.server.db_provider,
-                &self.server.secrets,
+                self.server.secrets.as_ref(),
                 root_secret_name,
             )
             .await
@@ -147,7 +146,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
             &self.server.db_provider,
             &self.server.search,
             self.server.storage.as_ref(),
-            &self.server.secrets,
+            self.server.secrets.as_ref(),
             CreateTenantConfig {
                 id: input.id,
                 name: input.name,
@@ -211,7 +210,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
             &self.server.search,
             self.server.storage.as_ref(),
             &self.server.events,
-            &self.server.secrets,
+            self.server.secrets.as_ref(),
             DeleteTenant {
                 env: input.env,
                 tenant_id: input.tenant_id,
@@ -350,7 +349,7 @@ impl DocboxManagementInterface for ManagedServerInterface {
 
             crate::tenant::migrate_tenant_secret_to_iam::migrate_tenant_secret_to_iam(
                 &self.server.db_provider,
-                &self.server.secrets,
+                self.server.secrets.as_ref(),
                 &mut tenant,
             )
             .await

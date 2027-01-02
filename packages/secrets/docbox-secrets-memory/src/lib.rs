@@ -8,10 +8,11 @@
 //! * `DOCBOX_SECRET_MANAGER_MEMORY_DEFAULT` - Optional default secret value to provide when missing the secret
 //! * `DOCBOX_SECRET_MANAGER_MEMORY_SECRETS` - JSON encoded hashmap of available secrets
 
-use crate::{Secret, SecretManagerError, SecretManagerImpl, SetSecretOutcome};
+use async_trait::async_trait;
+use docbox_secrets::{Secret, SecretsManager, SetSecretOutcome};
+use eyre::Context;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, convert::Infallible, fmt::Debug, sync::Arc};
-use thiserror::Error;
+use std::{collections::HashMap, fmt::Debug, sync::Arc};
 use tokio::sync::RwLock;
 
 /// Secrets manager backed by memory
@@ -24,24 +25,16 @@ pub struct MemorySecretManagerConfig {
     pub default: Option<String>,
 }
 
-/// Errors that could occur with the memory secrets manager config loaded
-/// from the current environment
-#[derive(Debug, Error)]
-pub enum MemorySecretManagerConfigError {
-    /// Failed to parse the secrets env variable
-    #[error("failed to parse DOCBOX_SECRET_MANAGER_MEMORY_SECRETS")]
-    ParseSecrets,
-}
-
 impl MemorySecretManagerConfig {
     /// Load a [MemorySecretManagerConfigError] from the current environment
-    pub fn from_env() -> Result<Self, MemorySecretManagerConfigError> {
+    pub fn from_env() -> eyre::Result<Self> {
         let default = std::env::var("DOCBOX_SECRET_MANAGER_MEMORY_DEFAULT").ok();
         let secrets = match std::env::var("DOCBOX_SECRET_MANAGER_MEMORY_SECRETS") {
-            Ok(secrets) => serde_json::from_str(&secrets).map_err(|error| {
-                tracing::error!(?error, "failed to parse memory secrets");
-                MemorySecretManagerConfigError::ParseSecrets
-            })?,
+            Ok(secrets) => serde_json::from_str(&secrets)
+                .inspect_err(|error| {
+                    tracing::error!(?error, "failed to parse memory secrets");
+                })
+                .wrap_err("failed to parse DOCBOX_SECRET_MANAGER_MEMORY_SECRETS")?,
             Err(_) => Default::default(),
         };
 
@@ -76,11 +69,10 @@ impl MemorySecretManager {
     }
 }
 
-/// Memory secret manager cannot fail
-pub type MemorySecretError = Infallible;
-
-impl SecretManagerImpl for MemorySecretManager {
-    async fn get_secret(&self, name: &str) -> Result<Option<super::Secret>, SecretManagerError> {
+#[async_trait]
+impl SecretsManager for MemorySecretManager {
+    #[tracing::instrument(skip(self))]
+    async fn get_secret(&self, name: &str) -> eyre::Result<Option<Secret>> {
         let inner = &*self.inner.read().await;
 
         if let Some(value) = inner.data.get(name) {
@@ -94,16 +86,14 @@ impl SecretManagerImpl for MemorySecretManager {
         Ok(None)
     }
 
-    async fn has_secret(&self, name: &str) -> Result<bool, SecretManagerError> {
+    #[tracing::instrument(skip(self))]
+    async fn has_secret(&self, name: &str) -> eyre::Result<bool> {
         let inner = &*self.inner.read().await;
         Ok(inner.data.contains_key(name))
     }
 
-    async fn set_secret(
-        &self,
-        name: &str,
-        value: &str,
-    ) -> Result<SetSecretOutcome, SecretManagerError> {
+    #[tracing::instrument(skip(self, value))]
+    async fn set_secret(&self, name: &str, value: &str) -> eyre::Result<SetSecretOutcome> {
         let previous = self
             .inner
             .write()
@@ -117,8 +107,13 @@ impl SecretManagerImpl for MemorySecretManager {
         })
     }
 
-    async fn delete_secret(&self, name: &str, _force: bool) -> Result<(), SecretManagerError> {
+    #[tracing::instrument(skip(self))]
+    async fn delete_secret(&self, name: &str, _force: bool) -> eyre::Result<()> {
         self.inner.write().await.data.remove(name);
         Ok(())
+    }
+
+    fn boxed_clone(&self) -> Box<dyn SecretsManager> {
+        Box::new(self.clone())
     }
 }
