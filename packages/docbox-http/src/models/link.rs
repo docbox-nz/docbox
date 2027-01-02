@@ -100,4 +100,18 @@ impl HttpError for HttpLinkError {
             HttpLinkError::CreateError(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpLinkError::UnknownLink => "unknown link".to_string(),
+            HttpLinkError::InvalidLinkUrl => "invalid link url".to_string(),
+            HttpLinkError::CreateError(CreateLinkError::Database(_))
+            | HttpLinkError::CreateError(CreateLinkError::CreateIndex(_)) => {
+                "failed to create link".to_string()
+            }
+            HttpLinkError::FailedResolve => "failed to resolve metadata".to_string(),
+            HttpLinkError::NoFavicon => "website favicon not present".to_string(),
+            HttpLinkError::NoImage => "website image not present".to_string(),
+        }
+    }
 }

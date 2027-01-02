@@ -60,4 +60,13 @@ impl HttpError for HttpAdminError {
             HttpAdminError::UserResourcesAttached => StatusCode::BAD_REQUEST,
         }
     }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpAdminError::UnknownUser => "user not found".to_string(),
+            HttpAdminError::UserResourcesAttached => {
+                "user is attached to resources, all resources must be deleted or detached before the user can be deleted".to_string()
+            }
+        }
+    }
 }

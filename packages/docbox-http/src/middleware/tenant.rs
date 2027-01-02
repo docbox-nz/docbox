@@ -92,6 +92,16 @@ impl HttpError for ExtractTenantError {
     fn status(&self) -> axum::http::StatusCode {
         StatusCode::BAD_REQUEST
     }
+
+    fn reason(&self) -> String {
+        match self {
+            ExtractTenantError::MissingTenantId => "tenant id is required".to_string(),
+            ExtractTenantError::InvalidTenantId => "tenant id must be a valid uuid".to_string(),
+            ExtractTenantError::MissingTenantEnv => "tenant env is required".to_string(),
+            ExtractTenantError::InvalidTenantEnv => "tenant env must be a valid uuid".to_string(),
+            ExtractTenantError::TenantNotFound => "tenant not found".to_string(),
+        }
+    }
 }
 
 /// Extracts the target tenant for the provided request

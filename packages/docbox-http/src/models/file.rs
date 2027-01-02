@@ -290,4 +290,50 @@ impl HttpError for HttpFileError {
             },
         }
     }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpFileError::UnknownFile => "unknown file".to_string(),
+            HttpFileError::UnknownTask => "unknown task".to_string(),
+            HttpFileError::FileTooLarge(requested, maximum) => format!(
+                "file size is larger than the maximum allowed size (requested: {requested}, maximum: {maximum})"
+            ),
+            HttpFileError::FileIdInUse => "fixed file id already in use".to_string(),
+            HttpFileError::InvalidMimeType => {
+                "request file mime content type is invalid".to_string()
+            }
+            HttpFileError::NoMatchingGenerated => "no matching generated file".to_string(),
+            HttpFileError::UnsupportedFileType => "unsupported file type".to_string(),
+            HttpFileError::UploadFileError(error) => match error {
+                UploadFileError::CreateIndex(_) => "failed to index uploaded file".to_string(),
+                UploadFileError::CreateFile(_) | UploadFileError::CreateGeneratedFile(_) => {
+                    "failed to save uploaded file".to_string()
+                }
+                UploadFileError::UploadGeneratedFile(_) | UploadFileError::UploadFile(_) => {
+                    "failed to store uploaded file".to_string()
+                }
+                UploadFileError::FailedFileUploads(_) => {
+                    "failed to upload generated files".to_string()
+                }
+                UploadFileError::BeginTransaction(_) | UploadFileError::CommitTransaction(_) => {
+                    "failed to save uploaded file".to_string()
+                }
+                UploadFileError::Processing(error) => match error {
+                    ProcessingError::MalformedFile(_) => "file is invalid or malformed".to_string(),
+                    ProcessingError::ReadPdfInfo(_) => "failed to read PDF information".to_string(),
+                    ProcessingError::ExtractFileText(_) => {
+                        "failed to extract PDF file text".to_string()
+                    }
+                    ProcessingError::DecodeImage(_) => "failed to decode image file".to_string(),
+                    ProcessingError::GenerateThumbnail(_) => {
+                        "failed to generate file thumbnail".to_string()
+                    }
+                    ProcessingError::Email(_) => "failed to process email file".to_string(),
+                    ProcessingError::ConvertFile(_)
+                    | ProcessingError::GeneratePdfThumbnail(_)
+                    | ProcessingError::Threading(_) => "failed to process file".to_string(),
+                },
+            },
+        }
+    }
 }

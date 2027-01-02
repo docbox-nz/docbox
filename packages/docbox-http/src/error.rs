@@ -32,7 +32,7 @@ impl Debug for DynHttpError {
 
 impl Display for DynHttpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Display::fmt(&self.inner, f)
+        f.write_str(&self.inner.reason())
     }
 }
 
@@ -60,9 +60,7 @@ pub trait HttpError: Error + Send + Sync + 'static {
     }
 
     /// Provides the reason message to use in the error response
-    fn reason(&self) -> String {
-        self.to_string()
-    }
+    fn reason(&self) -> String;
 
     /// Provides the full type name for the actual error type thats been
     /// erased by dynamic typing (For better error source clarity)
@@ -87,11 +85,19 @@ impl HttpError for axum::http::Error {
     fn status(&self) -> StatusCode {
         StatusCode::INTERNAL_SERVER_ERROR
     }
+
+    fn reason(&self) -> String {
+        "internal server error".to_string()
+    }
 }
 
 impl HttpError for InvalidHeaderValue {
     fn status(&self) -> StatusCode {
         StatusCode::INTERNAL_SERVER_ERROR
+    }
+
+    fn reason(&self) -> String {
+        "internal server error".to_string()
     }
 }
 
@@ -115,6 +121,13 @@ impl HttpError for HttpCommonError {
         match self {
             HttpCommonError::ServerError => StatusCode::INTERNAL_SERVER_ERROR,
             HttpCommonError::Unsupported => StatusCode::NOT_IMPLEMENTED,
+        }
+    }
+
+    fn reason(&self) -> String {
+        match self {
+            HttpCommonError::ServerError => "internal server error".to_string(),
+            HttpCommonError::Unsupported => "unsupported endpoint".to_string(),
         }
     }
 }

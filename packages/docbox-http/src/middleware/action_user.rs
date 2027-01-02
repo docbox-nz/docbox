@@ -65,6 +65,10 @@ impl HttpError for InvalidUserId {
     fn status(&self) -> axum::http::StatusCode {
         StatusCode::BAD_REQUEST
     }
+
+    fn reason(&self) -> String {
+        "user id was not a valid utf8 string".to_string()
+    }
 }
 
 impl<S> FromRequestParts<S> for ActionUser
